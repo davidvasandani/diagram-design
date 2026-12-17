@@ -28,7 +28,7 @@ a transform.
 
 When the page carries the trace layer, its single ``<script data-diagram-trace>``
 must byte-match the reviewed controller in ``assets/template-trace.html``
-(ADR 0020), the controls must ship hidden so the no-JS frame stays static, and
+(ADR 0024), the controls must ship hidden so the no-JS frame stays static, and
 every principal must have a trace button.
 
     python3 scripts/verify-granovetter.py --all
@@ -45,6 +45,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from pathlib import Path
+from html_comments import TokenizerComments
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "skills/diagram-design/assets"
@@ -196,7 +197,7 @@ def moved(element: ET.Element, parents: dict[ET.Element, ET.Element]) -> bool:
     return False
 
 
-class TraceParser(HTMLParser):
+class TraceParser(TokenizerComments, HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.scripts: list[dict[str, object]] = []

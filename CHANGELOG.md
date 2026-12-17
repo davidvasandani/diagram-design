@@ -8,26 +8,39 @@ Versioning note: pull requests do not edit the plugin version. After each merge 
 
 ### Added
 
-- Granovetter diagrams (type 52): principals, held and one-action-away permissions, introductions with carried-reference chips, and controls drawn on the arrows they gate, checked by `scripts/verify-granovetter.py` (ADR 0019).
-- An optional trace layer for Granovetter diagrams: hover or pick a principal to see its reach, include one-action-away arrows, and revoke arrows to see what drops out. It is a second pinned controller in `template-trace.html` (ADR 0020). When the controls end the page they keep 96px of bottom clearance, so host widgets pinned to a corner cannot cover them.
-- All-of principals for Granovetter diagrams: `data-gv-join="all"` plus an arc across the incoming arrows marks a principal that needs every arrow in (author and approver, say). The checker enforces the arc, and the trace reaches the principal only when all of them are usable (ADR 0019 amendment).
+- The geometry check reports two more layout defects: boxes that partly overlap (including a box that sticks out of its zone), and an arrow that runs through a box it does not attach to.
+- A builder that packages a Claude Desktop skill ZIP under the upload file limit (#525).
+- `report_issue.py`, a packaged script that drafts a bug report or feature request about the skill with private details scrubbed, and files it with `gh` after the user agrees.
+- Granovetter diagrams (type 55): principals, held and one-action-away permissions, introductions with carried-reference chips, and controls drawn on the arrows they gate, checked by `scripts/verify-granovetter.py` (ADR 0023).
+- An optional trace layer for Granovetter diagrams: hover or pick a principal to see its reach, include one-action-away arrows, and revoke arrows to see what drops out. It is a third pinned controller in `template-trace.html` (ADR 0024). When the controls end the page they keep 96px of bottom clearance, so host widgets pinned to a corner cannot cover them.
+- All-of principals for Granovetter diagrams: `data-gv-join="all"` plus an arc across the incoming arrows marks a principal that needs every arrow in (author and approver, say). The checker enforces the arc, and the trace reaches the principal only when all of them are usable (ADR 0023 amendment).
 - Granovetter checks now reject a name or sublabel that runs past its circle, and a browser gate (`scripts/test-granovetter-browser.py`, with `--self-test`) sweeps the trace controller against an independent reach model and measures label fit with the webfonts loaded.
 - Mermaid import redraws `quadrantChart` blocks as Quadrant diagrams.
+- Mermaid import redraws `sankey-beta` blocks as Sankey diagrams.
+- Mermaid import redraws `classDiagram` blocks as UML class diagrams.
+- Mermaid import redraws `gitGraph` blocks as Git graph diagrams.
 - A WCAG contrast gate in CI.
+- Shipped `blueprint`, `mono-print`, and `graphite` skin presets that load like profiles (#497).
+- An MCP server, `skills/diagram-design/scripts/mcp_server.py`, with `check`, `render` and `export` actions on a diagram file. It needs only Python; the README has setup steps for Claude Desktop, Cursor and Claude Code.
 - An offline option that uses system fonts, so generated output works without loading Google Fonts.
 - `CONTRIBUTING.md` now holds the contributor internals that used to live in the README.
+- A reusable GitHub Action (`uses: cathrynlavery/diagram-design@main`) that re-checks committed diagram files on every push and pull request, with an annotation on the file and line for each problem. CI runs it on the shipped examples.
 
 ### Changed
 
+- Check messages say what to fix. `verify_geometry.py` names boxes and arrows by their own labels (`the arrow from 'Web' to 'DB' runs through 'API'`) and gives the move that clears each finding in px. `self_check.py` gives the box width or label length that fits, and the viewBox that holds clipped content. SKILL.md now has the agent run both checks and fix from the messages before it renders a preview.
+- The Mermaid and Excalidraw import examples' zones are 40px taller, so the database box sits inside its zone instead of across its bottom edge.
 - The default light skin's accent is darker, `#bf4520`, so accent text reaches 4.71:1 on paper. The soft and link tokens were adjusted on both skins to match (#161).
 - Type references use the skin's role tokens instead of the default skin's hex values, so they follow whichever skin is active (#65, based on #66).
 - The README is reorganized around a demo, a comparison table, and separate install sections.
 
 ### Fixed
 
+- Documentation cites a repository-only script with the checkout it lives in. Eleven runnable commands on ten lines across seven reference files named a `scripts/` path that is absent from the installed skill, so an agent that followed one got `No such file`. `verify-docs-sync.py` now also judges an inline-code path followed by a flag, not only a `python3` prefix, so the three that escaped the old rule stay caught.
 - The packaged self-check rejects a document that stopped early — a truncated file, a mojibake byte, or unbalanced container markup — instead of passing the part that survived.
 - Gallery numbering uses one number per diagram type, 44 in total.
 - Hermes Agent installs the skill again. One example's HTML comment matched its install scanner's `html_comment_injection` rule, which blocked every install; a CI gate now runs that rule over the whole skill (#482).
+- Hermes Agent installs the skill again. The SKILL.md sentence that points to the private security advisory form matched its install scanner's `send_to_url` rule, which blocked every install; the install-scan gate now runs that rule too (#585).
 
 ## [2.6] - 2026-08-20
 

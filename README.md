@@ -7,7 +7,7 @@
   </picture>
 </h1>
 
-**An agent skill that draws diagrams as one self-contained HTML + SVG file, in your brand.<br>52 diagram types. No shadows. No Mermaid slop.**
+**An agent skill that draws diagrams as one self-contained HTML + SVG file, in your brand.<br>55 diagram types. No shadows. No Mermaid slop.**
 
 [![GitHub stars](https://img.shields.io/github/stars/cathrynlavery/diagram-design?style=flat-square&color=bf4520)](https://github.com/cathrynlavery/diagram-design/stargazers)
 [![skills.sh installs](https://skills.sh/b/cathrynlavery/diagram-design?style=flat-square)](https://skills.sh/cathrynlavery/diagram-design/diagram-design)
@@ -67,6 +67,21 @@ Official builds come only from this repository. LittleMight, Cathryn Lavery's co
 <summary><b>Claude Code</b>: turn on auto-update</summary>
 
 After installing, run `/plugin`, open **Marketplaces**, select **diagram-design**, and choose **Enable auto-update**. Claude Code disables auto-update by default for third-party marketplaces; after this toggle, it refreshes the marketplace and installed plugin in the background after startup. Run `/reload-plugins` when prompted, or let the next session load the update.
+
+</details>
+
+<details>
+<summary><b>Claude Desktop</b></summary>
+
+Claude Desktop's skill upload rejects a ZIP with more than 200 files, so the full `skills/diagram-design/` tree cannot be imported as-is. From a checkout, build a bounded ZIP:
+
+```bash
+python3 scripts/build-claude-skill-zip.py
+```
+
+That writes `dist/diagram-design-claude-skill.zip` (gitignored). In Claude Desktop, open **Customize → Skills**, choose **Upload a skill**, and select that file. The archive is a top-level `diagram-design/` folder with `SKILL.md` at its root. It includes the references, packaged scripts, templates, and the default-light examples the skill copies or opens; it leaves out the gallery page and the dark, full, and animated example variants that the website and CI use.
+
+If a later GitHub release attaches this ZIP, you can download that instead of building it. Rebuild from this repository after you pull updates.
 
 </details>
 
@@ -189,6 +204,15 @@ Copy or symlink `skills/diagram-design/` to `.opencode/skills/diagram-design` in
 </details>
 
 <details>
+<summary><b>Troubleshooting an install</b></summary>
+
+If PNG export silently fails or the skill won't load after installing, run the doctor: `/diagram-design:doctor` in Claude Code or Codex, `/doctor` in Pi, or ask `run diagram-design doctor` in any host. It is read-only (it never installs packages or edits files) and prints a one-shot `Next actions` list.
+
+The doctor is host-aware. It auto-detects the host it runs under, or you can force a profile with `--host claude-code|cowork|codex|cursor|pi`. Beyond the Python and Playwright+Chromium checks for PNG export, it detects how Diagram Design was installed (marketplace, git, or copied) and prints the matching update or reinstall recipe from this section; advises confirming the active marketplace plugin version against the installed plugin manifest's full version, checking `SKILL.md` `metadata.version` against it at MAJOR.MINOR only; warns when a Pi git install tracks an unpinned branch; and, under Cowork, checks that the install goes through a private organization mirror rather than the public repository. Add `--strict` to turn warnings into a failing exit and `--json` for a machine-readable report. The full contract lives in [`references/doctor.md`](skills/diagram-design/references/doctor.md).
+
+</details>
+
+<details>
 <summary><b>Editable install</b> (customize the style guide in a clone)</summary>
 
 Managed installs are convenient, but changes to `references/style-guide.md` may be replaced by package updates. Saved profiles in `~/.diagram-design/profiles/` survive updates, and projects with a `.diagram-design` marker are unaffected. Clone the repo and install the local path if you plan to customize the working style guide directly:
@@ -245,7 +269,7 @@ The model already understood the content. What it was missing was taste, so I wr
 
 ## What it makes
 
-52 diagram types, each in three static variants: minimal light, minimal dark, and full-editorial. Open any of them directly in a browser. There is no build step, JavaScript, or external image dependency; the optional motion and Granovetter trace variants each add one pinned, reviewed script.
+55 diagram types, each in three static variants: minimal light, minimal dark, and full-editorial. Open any of them directly in a browser. There is no build step, JavaScript, or external image dependency; the optional motion, connection exploration and Granovetter trace variants each add one pinned, reviewed script.
 
 <table>
 <tr>
@@ -334,13 +358,18 @@ The model already understood the content. What it was missing was taste, so I wr
   <td align="center" width="33%"><a href="docs/screenshots/schedule-network.png"><img src="docs/screenshots/thumbs/schedule-network.webp" alt="Schedule network"></a><br><b>Schedule network</b><br><sub>Critical paths and total float</sub></td>
 </tr>
 <tr>
+  <td align="center" width="33%"><a href="docs/screenshots/git-graph.png"><img src="docs/screenshots/thumbs/git-graph.webp" alt="Git graph"></a><br><b>Git graph</b><br><sub>Branches, merges and tags</sub></td>
+  <td align="center" width="33%"><a href="docs/screenshots/packet-structure.png"><img src="docs/screenshots/thumbs/packet-structure.webp" alt="Packet structure"></a><br><b>Packet structure</b><br><sub>Bit positions and field widths</sub></td>
+  <td align="center" width="33%"><a href="docs/screenshots/procedure-chart.png"><img src="docs/screenshots/thumbs/procedure-chart.webp" alt="Procedure chart"></a><br><b>Procedure chart</b><br><sub>People and paperwork, AFMAN 38-102 symbols</sub></td>
+</tr>
+<tr>
   <td align="center" width="33%"><a href="docs/screenshots/granovetter.png"><img src="docs/screenshots/thumbs/granovetter.webp" alt="Granovetter"></a><br><b>Granovetter</b><br><sub>Who can reach what, and the controls on each path</sub></td>
   <td align="center" width="33%"></td>
   <td align="center" width="33%"></td>
 </tr>
 </table>
 
-Several types have named variants that share their reference: Line covers slopegraph, ridgeline, streamgraph and bump; Scatter covers bubble, beeswarm and box plot; Treemap covers marimekko; Dependency covers arc diagram.
+Several types have named variants that share their reference: Line covers slopegraph, ridgeline, streamgraph and bump; Scatter covers bubble, beeswarm and box plot; Treemap covers marimekko; Dependency covers arc diagram and problem investigation.
 
 Architecture can nest administrative bands and traffic boxes in one snapshot when the hierarchy itself is the claim: dashed rx=4 bands for billing and permissions, solid rx=8 boxes for networks, and managed services outside every subnet. See the [containment example](skills/diagram-design/assets/example-architecture-containment.html) and [type-architecture.md](skills/diagram-design/references/type-architecture.md).
 
@@ -352,7 +381,7 @@ Axonometric plan uses the same projection for one floor or one site: walls cut a
 
 SBGN draws a biological process as a bipartite species/process map: macromolecules and process squares inside a compartment, with consumption, production, reversible, and modulation arcs. See the [carotenoid cleavage example](skills/diagram-design/assets/example-sbgn.html) and its [reference](skills/diagram-design/references/type-sbgn.md). Architecture and Nested remain the types for runtime systems and containment without reactions.
 
-**Browse the live gallery:** [cathrynlavery.github.io/diagram-design](https://cathrynlavery.github.io/diagram-design/), or open [`skills/diagram-design/assets/index.html`](skills/diagram-design/assets/index.html) locally to flip through every diagram with light / dark / full-editorial tabs. Each type has one number, 01 to 52; its variants and worked examples carry the same number with a letter. The searchable diagram navigation starts open; click the preview to collapse it and use **Diagrams** to reopen it. The active diagram name and variant controls stay visible.
+**Browse the live gallery:** [cathrynlavery.github.io/diagram-design](https://cathrynlavery.github.io/diagram-design/), or open [`skills/diagram-design/assets/index.html`](skills/diagram-design/assets/index.html) locally to flip through every diagram with light / dark / full-editorial tabs. Each type has one number, 01 to 55; its variants and worked examples carry the same number with a letter. The searchable diagram navigation starts open; click the preview to collapse it and use **Diagrams** to reopen it. The active diagram name and variant controls stay visible.
 
 ---
 
@@ -420,7 +449,7 @@ See [`skills/diagram-design/references/onboarding.md`](skills/diagram-design/ref
 
 Onboard a brand once, save the result as a named profile, then add a `.diagram-design` marker containing `profile: <slug>` to each client project. Marker projects read `~/.diagram-design/profiles/<slug>.md` directly, so parallel workspaces can use different brands without overwriting a shared installed `style-guide.md`.
 
-The profile library is shared across Claude Code, Codex, Factory Droid, and Pi. Use `/diagram-design:profile` in Claude Code, `/profile` in Factory Droid or Pi, or ask in natural language in any host. See [`profiles.md`](skills/diagram-design/references/profiles.md) for the storage, marker, and recovery contract.
+The profile library is shared across Claude Code, Codex, Factory Droid, and Pi. Use `/diagram-design:profile` in Claude Code, `/profile` in Factory Droid or Pi, or ask in natural language in any host. See [`profiles.md`](skills/diagram-design/references/profiles.md) for the storage, marker, and recovery contract. Three shipped presets (`blueprint`, `mono-print`, `graphite`) live in [`skills/diagram-design/references/presets/`](skills/diagram-design/references/presets/) and load like profiles.
 
 ---
 
@@ -443,6 +472,10 @@ cp skills/diagram-design/assets/template.html my-diagram.html        # minimal l
 cp skills/diagram-design/assets/template-full.html my-diagram.html   # editorial with summary cards
 cp skills/diagram-design/assets/template-motion.html my-diagram.html # optional accessible motion
 ```
+
+### Interactive architecture and data-flow documents
+
+Ask the skill to “generate an interactive architecture document from this project” or “explore the connections between services”. Open the generated HTML locally. Focus or hover over a service to trace its incoming and outgoing links, then click or press Enter to pin it. Select a neighbor to continue tracing. Filter by connection type or press Escape to clear the selection. The full topology and service descriptions are available for print and offline reading. [Open the working example](skills/diagram-design/assets/template-explore.html).
 
 ### Semantic patterns and optional motion
 
@@ -501,9 +534,42 @@ What never carries over: source or renderer coordinates, source palette, source 
 
 ---
 
+## Check committed diagrams in CI
+
+Diagrams kept in a repository can go stale: someone edits a label, the box no longer fits it, and nobody looks at the picture again. A reusable GitHub Action runs the skill's own checks, `self_check.py` and `verify_geometry.py`, on every push and pull request, and fails the run when a diagram has a problem. Each problem shows up as an annotation on the file and line, worded the way the checks word it: which parts, by how many px, and what to move.
+
+Add `.github/workflows/diagrams.yml` to your repository:
+
+```yaml
+name: Diagrams
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: cathrynlavery/diagram-design@main
+        with:
+          files: docs/diagrams/**/*.html
+```
+
+`files` takes one or more globs, separated by spaces or new lines; `**` reaches into subfolders. A pattern that matches no files fails the run, so a renamed folder cannot turn the check off without anyone noticing. The action needs Python 3.9 or later on the runner, which GitHub's hosted runners have, and nothing else. Replace `@main` with a full commit SHA if you want updates to reach your CI only after you review them.
+
+To run the same check without GitHub, from a checkout of this repository:
+
+```bash
+python3 scripts/check-diagrams.py 'docs/diagrams/**/*.html'
+```
+
+---
+
 ## Export to PNG / SVG
 
-Diagrams ship as self-contained HTML, but you can export the diagram itself for Figma, slides, or social cards. SVG export also carries CDATA-wrapped diagram CSS, including selectors bound to the original SVG root, and preserves quoted selector values containing comment delimiters. Numeric character references in SVG text and attributes retain their HTML meaning (for example, `&#128;` stays `€`). Use the slash command for your agent:
+Diagrams ship as self-contained HTML, but you can export the diagram itself for Figma, slides, or social cards. SVG export also carries CDATA-wrapped diagram CSS, including selectors bound to the original SVG root, and preserves quoted selector values containing comment delimiters. Numeric character references in SVG text and attributes retain their HTML meaning (for example, `&#128;` stays `€`). You can export `流程.html` directly to `流程.svg` without renaming the source. Use the slash command for your agent:
 
 **Pi:**
 
@@ -530,7 +596,7 @@ Or just ask in natural language:
 "Save my-diagram.html as PNG."
 ```
 
-- **SVG** extracts the `<svg>` node and injects Google Fonts so it renders standalone in browsers, Figma, and Illustrator. Animation bindings follow namespaced keyframes even when property names use CSS escapes. Pass `--system-fonts` to skip the font import for offline use.
+- **SVG** extracts the `<svg>` node and injects Google Fonts so it renders standalone in browsers, Figma, and Illustrator. If the root has neither `width` nor `height`, the export uses the `viewBox` dimensions so desktop viewers can zoom the diagram. Animation bindings follow namespaced keyframes even when property names use CSS escapes. Pass `--system-fonts` to skip the font import for offline use.
 - **PNG** rasterizes the diagram via Playwright at 2× by default. One-time setup: `pip install playwright && playwright install chromium`.
 
 Both formats are diagram-only: editorial cards and headers from `-full` variants aren't included. For a screenshot of the full editorial layout, use your browser's print-to-PDF or full-page screenshot. See [`skills/diagram-design/references/export.md`](skills/diagram-design/references/export.md) for the full procedure.
@@ -538,6 +604,56 @@ Both formats are diagram-only: editorial cards and headers from `-full` variants
 - **`--registry`**: for diagrams using the [traceable block decomposition](skills/diagram-design/references/semantic-patterns.md) pattern, also emits `<basename>.registry.json`, a structured projection of every block's `data-block-*` metadata. Combine with either raster format or run alone. See [`skills/diagram-design/references/export-registry.md`](skills/diagram-design/references/export-registry.md).
 
 For motion-enabled HTML, export the explicit final state: open `?motion=static`, wait for `document.fonts.ready`, and confirm the motion root has `data-frame="static"` before capture. Use `?motion=step&step=N` only when a named intermediate frame was requested.
+
+---
+## What this skill accesses
+
+
+- **Shell:** The skill runs its bundled Python scripts locally for diagram self-checks, geometry verification, import extraction, rendering, export, and issue-report drafting. Its MCP server runs on the user's computer over standard input/output and operates on an existing diagram file; it does not create the diagram. The issue-report helper can use the GitHub CLI (`gh`) to search existing issues for duplicates while drafting a report, if `gh` is installed and authenticated; this sends keywords from the scrubbed report title to GitHub. The `--submit` option controls whether a new issue is created. If `gh` is unavailable or unauthenticated, the helper prints a prefilled GitHub link. Before submitting, it scrubs paths and sensitive-looking values from the report.
+
+- **Browser:** Visual previews and PNG/PDF exports open the local diagram HTML in Chromium through Playwright. A preview is written to a temporary folder; requested exports are written beside the source HTML. The page may load the Google Fonts stylesheet linked by the diagram (or no external font resource when system fonts are used). Website-based brand onboarding can use `agent-browser` or `fetch` to inspect an external URL, but the skill requires the user's explicit confirmation before contacting that URL; fetched page content is treated as untrusted data.
+- **Files:** The skill reads the diagram and source files needed for the requested task. Checks and SVG export read the source diagram; rendering writes a temporary preview; requested SVG, PNG, or PDF exports are written beside the source HTML. Brand onboarding can update `references/style-guide.md`; profile commands can read and save profiles under `~/.diagram-design/profiles/`; and a project can contain a `.diagram-design` marker selecting a profile. The MCP server reads only `.html` and `.htm` diagram files and writes exports only beside their source.
+
+## MCP server
+
+The skill ships a small MCP server, so an app that speaks MCP can check and export a diagram as one of its own actions. The agent still writes the HTML from the type guides; the server only works on a file that already exists. It runs on your computer over stdio and needs Python 3.9 or later and nothing else. `check` and SVG export read only the file. `render` and PNG or PDF export open the HTML in a local browser, which loads the Google Fonts stylesheet the diagram links (nothing, with system fonts).
+
+| Action | What it does |
+|---|---|
+| `check` | Runs `self_check.py` and `verify_geometry.py` on a diagram file and returns every problem. Each one names the parts by their labels, gives the overlap or distance in px, and says what to move where. |
+| `render` | Returns a PNG preview of the diagram so the agent can look at it. Writes only to a temporary folder. |
+| `export` | Writes `<name>.svg`, `<name>.png` or `<name>.pdf` next to the HTML file. |
+
+`render`, and `export` to PNG or PDF, need Playwright: `pip install playwright && playwright install chromium`. `check` and SVG export work without it. The server reads only `.html` files, and `export` writes only beside its source.
+
+Get the server by cloning this repository. The `scripts/` folder of a copy installed with `npx skills add` works too. Use the absolute path to `mcp_server.py` in the steps below.
+
+```bash
+git clone https://github.com/cathrynlavery/diagram-design ~/diagram-design
+```
+
+**Claude Desktop.** Open **Settings → Developer → Edit Config**. In `claude_desktop_config.json`, add the server and restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "diagram-design": {
+      "command": "python3",
+      "args": ["/Users/you/diagram-design/skills/diagram-design/scripts/mcp_server.py"]
+    }
+  }
+}
+```
+
+**Cursor.** Put the same `mcpServers` block in `~/.cursor/mcp.json` for every project, or `.cursor/mcp.json` for one, then turn on **diagram-design** under **Settings → MCP**.
+
+**Claude Code.**
+
+```bash
+claude mcp add diagram-design -- python3 ~/diagram-design/skills/diagram-design/scripts/mcp_server.py
+```
+
+On Windows, use `"command": "python"` and a path such as `"C:\\Users\\you\\diagram-design\\skills\\diagram-design\\scripts\\mcp_server.py"`. Installing the skill or the plugin does not start the server; add it only if you want it.
 
 ---
 
@@ -552,6 +668,7 @@ diagram-design/
 ├── .codex-plugin/                    # Codex plugin manifest
 ├── .factory-plugin/                  # Factory Droid marketplace + plugin manifest
 ├── .qoder-plugin/                    # Qoder native plugin manifest
+├── action.yml                        # reusable GitHub Action: check committed diagrams
 ├── commands/
 │   ├── export-diagram.md             # plugin export command
 │   ├── import-drawio.md              # plugin draw.io import command
@@ -572,6 +689,10 @@ diagram-design/
 │       ├── SKILL.md                  # philosophy, selection guide, checklist
 │       ├── references/               # loaded only when a type or primitive is chosen
 │       │   ├── style-guide.md        # single source of truth for colors + fonts
+│       │   ├── presets/
+│       │   │   ├── blueprint.md      # cool white, one blueprint-blue accent
+│       │   │   ├── mono-print.md     # black/grey ink, heavier-ink accent
+│       │   │   └── graphite.md       # dark paper, one copper accent
 │       │   ├── semantic-patterns.md  # behavior patterns independent of layout
 │       │   ├── animation.md          # optional motion + accessibility contract
 │       │   ├── onboarding.md         # the URL-to-tokens flow
@@ -606,6 +727,7 @@ diagram-design/
 │       │   ├── type-fishbone.md
 │       │   ├── type-flowchart.md
 │       │   ├── type-gantt.md
+│       │   ├── type-git-graph.md
 │       │   ├── type-granovetter.md
 │       │   ├── type-heatmap.md
 │       │   ├── type-high-level.md
@@ -618,7 +740,9 @@ diagram-design/
 │       │   ├── type-medallion.md
 │       │   ├── type-nested.md
 │       │   ├── type-org-chart.md
+│       │   ├── type-packet-structure.md
 │       │   ├── type-polar.md
+│       │   ├── type-procedure-chart.md
 │       │   ├── type-process.md
 │       │   ├── type-pyramid.md
 │       │   ├── type-quadrant.md
@@ -649,6 +773,9 @@ diagram-design/
 │       │   ├── plantuml_extract.py   # PlantUML → structured IR
 │       │   ├── export_svg.py         # standalone SVG export
 │       │   ├── export_png.py         # Playwright PNG renderer
+│       │   ├── export_pdf.py         # Playwright vector PDF exporter
+│       │   ├── mcp_server.py         # MCP server: check, render, export
+│       │   ├── report_issue.py       # drafts a scrubbed bug report or feature request
 │       │   ├── self_check.py         # packaged output self-check (runs installed)
 │       │   └── verify_geometry.py    # label, connector and port geometry (runs installed)
 │       └── assets/
@@ -722,6 +849,7 @@ No matter how many types exist, the agent only reads the one you need. Add a new
 - The output is one `.html` file that opens double-clicked, offline, with no network requests beyond Google Fonts, and none at all with system fonts.
 - Screen readers announce the diagram's title and description; `prefers-reduced-motion` shows the complete static frame.
 - `python3 skills/diagram-design/scripts/self_check.py <file>` prints `OK` on the generated file (add `--offline` to also fail on the Google Fonts link).
+- `python3 skills/diagram-design/scripts/verify_geometry.py <file>` reports 0 findings. When it does find something, the message names the boxes by their labels and says how far to move what, for example `'API' (line 41) and 'Cache' overlap by 12x64px - move 'Cache' right 36px (to x=284)`.
 - After brand onboarding, new diagrams use your site's paper, ink, accent, and fonts, with a fidelity receipt naming each.
 
 If any of these fail, that's a bug worth filing.

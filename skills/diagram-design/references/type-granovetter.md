@@ -36,7 +36,7 @@ Every count and state is read from the source system, not inferred: role holders
 
 ## Interactive trace (optional)
 
-The static diagram must carry the whole meaning. When a reader benefits from exploring reach — "what can Contributors get to?", "what if we revoke this?" — add the pinned trace controller from `assets/template-trace.html` ([trace.md](trace.md)). It highlights everything reachable from a hovered or selected principal, can include one-action-away arrows, and revokes arrows to show what falls out of reach. ADR 0020 admits it as the second pinned controller; copy it verbatim.
+The static diagram must carry the whole meaning. When a reader benefits from exploring reach — "what can Contributors get to?", "what if we revoke this?" — add the pinned trace controller from `assets/template-trace.html` ([trace.md](trace.md)). It highlights everything reachable from a hovered or selected principal, can include one-action-away arrows, and revokes arrows to show what falls out of reach. ADR 0024 admits it as the third pinned controller; copy it verbatim.
 
 ## Complexity budget
 

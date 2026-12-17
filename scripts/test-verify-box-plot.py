@@ -314,7 +314,27 @@ def run_cases(h: Harness) -> int:
                 "selector escape scan timed out")
     for path in SHIPPED:
         h.check("shipped %s exists" % path.name, path.is_file())
-        findings = verify.check(path)
+        parsed_document = verify.SelectorDocument(verify.blank_comments(path.read_text(encoding="utf-8")))
+        positions = []
+        original_matches = verify.css_matches
+
+        def recording_matches(tag, tokens, chain, rules, at=None):
+            positions.append((tag, at))
+            return original_matches(tag, tokens, chain, rules, at)
+
+        verify.css_matches = recording_matches
+        try:
+            findings = verify.check(path)
+        finally:
+            verify.css_matches = original_matches
+        h.check(
+            "every selector offset in shipped %s aligns with its parsed element" % path.name,
+            bool(positions) and all(at in parsed_document.nodes and parsed_document.nodes[at][0] == tag
+                                    for tag, at in positions),
+            "unmapped positions=%s" % [(tag, at) for tag, at in positions
+                                       if at not in parsed_document.nodes
+                                       or parsed_document.nodes[at][0] != tag],
+        )
         h.check(
             "shipped %s is clean" % path.name,
             findings == [],
@@ -1074,6 +1094,76 @@ def run_cases(h: Harness) -> int:
         1, "paper mask",
     )
 
+    h.expect_clean(
+        "a leaf-shape class rule (rect.m) cannot paint a paper mask circle with class m",
+        papered.replace(
+            '<circle data-outlier="B"',
+            mask.replace("<circle ", '<circle class="m" ', 1) + '<circle data-outlier="B"', 1,
+        ).replace("  <g ", "  <style>rect.m{stroke:#4f5d75}</style>\n  <g ", 1),
+    )
+    h.expect_clean(
+        "a leaf-shape class rule (line.m) cannot paint a paper mask circle with class m",
+        papered.replace(
+            '<circle data-outlier="B"',
+            mask.replace("<circle ", '<circle class="m" ', 1) + '<circle data-outlier="B"', 1,
+        ).replace("  <g ", "  <style>line.m{stroke:#4f5d75}</style>\n  <g ", 1),
+    )
+    h.expect_clean(
+        "a type-only rule on a leaf shape (rect) cannot paint a paper mask circle",
+        papered.replace(
+            '<circle data-outlier="B"', mask + '<circle data-outlier="B"', 1,
+        ).replace("  <g ", "  <style>rect{stroke:#2d3142}</style>\n  <g ", 1),
+    )
+    h.expect_clean(
+        "a type-only rule on a leaf shape (line) cannot paint a paper mask circle",
+        papered.replace(
+            '<circle data-outlier="B"', mask + '<circle data-outlier="B"', 1,
+        ).replace("  <g ", "  <style>line{stroke:#2d3142}</style>\n  <g ", 1),
+    )
+    h.expect_clean(
+        "a leaf-shape accent rule on the focal series rect leaves a paper mask clean",
+        papered.replace(
+            '<circle data-outlier="B"', mask + '<circle data-outlier="B"', 1,
+        ).replace("  <g ", '  <style>[data-name="Checkout"] rect{stroke:var(--color-accent)}</style>\n  <g ', 1),
+    )
+    h.expect_clean(
+        "a type-only rule on a type this figure never uses cannot paint a paper mask",
+        papered.replace(
+            '<circle data-outlier="B"', mask + '<circle data-outlier="B"', 1,
+        ).replace("  <g ", '  <style>symbol{stroke:#bf4520}</style>\n  <g ', 1),
+    )
+    h.expect_clean(
+        "a type-only rule that does select the mask paints it paper",
+        papered.replace(
+            '<circle data-outlier="B"',
+            mask.replace(' fill="#f5f5f5"', "", 1) + '<circle data-outlier="B"', 1,
+        ).replace("  <g ", '  <style>circle{fill:#f5f5f5}</style>\n  <g ', 1),
+    )
+    h.expect_clean(
+        "a `g g` rule above a top-level series cannot stroke its own paper "
+        "masks",
+        papered.replace(
+            '<circle data-outlier="B"', mask + '<circle data-outlier="B"', 1,
+        ).replace("  <g ", '  <style>g g{stroke:#4f5d75}</style>\n  <g ', 1),
+    )
+    h.expect_clean(
+        "an `svg svg` rule matches nothing in a single-SVG figure, so it "
+        "cannot stroke a paper mask",
+        papered.replace(
+            '<circle data-outlier="B"', mask + '<circle data-outlier="B"', 1,
+        ).replace("  <g ", '  <style>svg svg{stroke:#4f5d75}</style>\n  <g ', 1),
+    )
+    h.expect_findings(
+        "a `g g` rule that does select the series group strokes its paper "
+        "mask",
+        papered.replace(
+            '<circle data-outlier="B"', mask + '<circle data-outlier="B"', 1,
+        ).replace('  <g data-name="B"', '  <g class="outer">\n  <g data-name="B"', 1
+        ).replace("</svg>", "  </g>\n</svg>", 1
+        ).replace("  <g ", '  <style>g g{stroke:#4f5d75}</style>\n  <g ', 1),
+        1, "paper mask",
+    )
+
     # The accent and visibility as a browser resolves them, on the shipped
     # example's muted Auth series: var(), hsl(), id and attribute selectors,
     # and display/visibility/opacity on the series or a mark.
@@ -1096,11 +1186,115 @@ def run_cases(h: Harness) -> int:
          [styled('g[data-name="Auth"] [data-role="box"]{fill:#bf4520}')]),
         ("a prefix attribute selector painting var(--color-accent)",
          [styled('[data-name^="Au"] rect{stroke:var(--color-accent)}')]),
+        # currentColor resolves to the element's inherited CSS `color` (#487 item 5).
+        ("a stylesheet color:#bf4520 paired with stroke:currentColor",
+         [styled('[data-name="Auth"]{color:#bf4520}[data-name="Auth"] rect{stroke:currentColor}')]),
+        ("an inline style color:var(--color-accent) on the series group with stroke=\"currentColor\"",
+         [(AUTH_G, '<g style="color:var(--color-accent)" data-name="Auth"'),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"'))]),
+        ("a color=\"#bf4520\" presentation attribute with inline style fill:currentColor",
+         [(AUTH_BOX, AUTH_BOX.replace("/>", ' color="#bf4520" style="fill:currentColor"/>'))]),
+        ("an accent color inherited from <svg> paired with stroke=\"currentColor\"",
+         [('<svg viewBox="0 0 1000 500"', '<svg style="color:#bf4520" viewBox="0 0 1000 500"'),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"'))]),
+        ("an inherited stroke=\"currentColor\" on the series group paired with stylesheet color:#bf4520",
+         [(AUTH_G, '<g stroke="currentColor" data-name="Auth"'),
+          styled('[data-name="Auth"]{color:#bf4520}')]),
+        ("a custom property resolving to currentColor paired with accent color",
+         [auth_fill('fill="var(--color-cc)"'),
+          ("--color-accent: #bf4520;",
+           "--color-accent: #bf4520;\n      --color-cc: currentColor;"),
+          styled('[data-name="Auth"]{color:var(--color-accent)}')]),
+        ("a case-insensitive CURRENTCOLOR stroke paired with an hsl() accent color",
+         [styled('[data-name="Auth"]{color:hsl(14,71%,44%)}[data-name="Auth"] rect{stroke:CURRENTCOLOR}')]),
+        ("an <a> wrapper carrying color:#bf4520 around a stroke=\"currentColor\" box",
+         [(AUTH_BOX, '<a style="color:#bf4520">'
+           + AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"') + '</a>')]),
+        ("a <switch> wrapper carrying color:#bf4520 around a stroke=\"currentColor\" box",
+         [(AUTH_BOX, '<switch style="color:#bf4520">'
+           + AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"') + '</switch>')]),
+        ("an <a> wrapper carrying fill=\"currentColor\" around a box with color:#bf4520",
+         [(AUTH_BOX, '<a fill="currentColor">'
+           + AUTH_BOX.replace("/>", ' style="color:#bf4520"/>') + '</a>')]),
+        ("a nested <g style=\"color:#bf4520\"> around a stroke=\"currentColor\" box",
+         [(AUTH_BOX, '<g style="color:#bf4520">'
+           + AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"') + '</g>')]),
+        ("a page ancestor .frame{color:#bf4520} paired with stroke=\"currentColor\"",
+         [styled(".frame{color:#bf4520}"),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"'))]),
+        ("a CSS backslash escape stroke:currentC\\olor paired with color:#bf4520",
+         [styled('[data-name="Auth"]{color:#bf4520}[data-name="Auth"] rect{stroke:currentC\\olor}')]),
+        ("a hex CSS escape stroke:cur\\72 entColor paired with color:#bf4520",
+         [styled('[data-name="Auth"]{color:#bf4520}[data-name="Auth"] rect{stroke:cur\\72 entColor}')]),
+        ("an escaped var() call stroke:v\\61 r(--color-cc) resolving to currentColor",
+         [styled(':root{--color-cc:currentColor}[data-name="Auth"]{color:#bf4520}'
+                 '[data-name="Auth"] rect{stroke:v\\61 r(--color-cc)}')]),
+        ("a CSS comment inside a custom property --cc/* */:currentColor",
+         [styled(':root{--cc/* */:currentColor}[data-name="Auth"]{color:#bf4520}'
+                 '[data-name="Auth"] rect{stroke:var(--cc)}')]),
+        ("a CSS comment inside var(/* */--c1) chaining to currentColor",
+         [styled(':root{--c1:currentColor;--c2:var(/* */--c1)}[data-name="Auth"]{color:#bf4520}'
+                 '[data-name="Auth"] rect{stroke:var(--c2)}')]),
+        ("a CSS comment with a quote before currentColor in a custom property",
+         [styled(':root{--cc: /* " */ currentColor;}[data-name="Auth"]{color:#bf4520}'
+                 '[data-name="Auth"] rect{stroke:var(--cc)}')]),
+        ("an inline HTML entity &#x63;urrentColor in a custom property",
+         [(AUTH_G, '<g style="--cc: &#x63;urrentColor; color: #bf4520" data-name="Auth"'),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="var(--cc)"'))]),
+        ("a presentation attribute stroke=\"var(/* */--cc)\" resolving to currentColor",
+         [styled(':root{--cc:currentColor}[data-name="Auth"]{color:#bf4520}'),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="var(/* */--cc)"'))]),
+        ("a color/* x */:#bf4520 rule in the same <style> as an escaped currentC\\olor",
+         [styled('[data-name="Auth"]{color/* x */:#bf4520}[data-name="Auth"] rect{stroke:currentC\\olor}')]),
+        ("a var(--missing, currentColor) fallback paired with accent color",
+         [styled('[data-name="Auth"]{color:#bf4520 !important}'
+                 '[data-name="Auth"] rect{stroke:var(--missing, currentColor) !important}')]),
+        ("a <path> with inline color:#bf4520 and escaped fill:currentC\\olor",
+         [(AUTH_BOX, AUTH_BOX
+           + '<path d="M196 64 h20 v32 h-20 z" style="color:#bf4520;fill:currentC\\olor"/>')]),
+        ("a sibling combinator rule setting color:#bf4520 with stroke=\"currentColor\"",
+         [(AUTH_G, '<g class="x"></g>' + AUTH_G),
+          styled('.x + [data-name="Auth"]{color:#bf4520}'),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"'))]),
+        ("an SVG <style> character reference stroke:&#99;urrentColor paired with color:#bf4520",
+         [(AUTH_G, '<style>[data-name="Auth"]{color:#bf4520}'
+           '[data-name="Auth"] rect{stroke:&#99;urrentColor}</style>' + AUTH_G)]),
+        ("an SVG <style> character reference in custom property and color:&#35;bf4520",
+         [(AUTH_G, '<style>:root{--cc:&#x63;urrentColor}[data-name="Auth"]{color:&#35;bf4520}'
+           '[data-name="Auth"] rect{stroke:var(--cc)}</style>' + AUTH_G)]),
+        ("an SVG <style> CDATA section painting color:#bf4520 with stroke:currentColor",
+         [(AUTH_G, '<style><![CDATA[[data-name="Auth"]{color:#bf4520}'
+           '[data-name="Auth"] rect{stroke:currentColor}]]></style>' + AUTH_G)]),
     ):
         h.expect_findings(
             "%s on a muted series is one finding" % title,
             shipped_with(*swaps), 1, "at most one focal",
         )
+    h.expect_findings(
+        "an <a> wrapper around a series carrying color:#bf4520 with stroke=\"currentColor\" is one finding",
+        shipped_with(
+            (AUTH_G, '<a style="color:#bf4520">' + AUTH_G),
+            (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"')),
+            ('      </g>\n      <g data-name="Catalog"',
+             '      </g></a>\n      <g data-name="Catalog"'),
+        ),
+        1, "at most one focal",
+    )
+    h.expect_findings(
+        "an implied <body> rule body{color:#bf4520} paired with stroke=\"currentColor\" is one finding",
+        shipped_with(
+            styled('body{color:#bf4520}[data-name="Auth"] rect{stroke:currentColor}'),
+            ("<body>", ""), ("</body>", ""),
+        ),
+        1, "at most one focal",
+    )
+    h.expect_findings(
+        "dark accent #f08a59 via color + currentColor on a muted series is one finding",
+        shipped_with(
+            styled('[data-name="Auth"]{color:#f08a59}[data-name="Auth"] rect{stroke:currentColor}'),
+            index=1),
+        1, "at most one focal",
+    )
     h.expect_findings(
         "an hsl() spelling of the dark accent on a muted series is one finding",
         shipped_with(
@@ -1293,6 +1487,38 @@ def run_cases(h: Harness) -> int:
         ("a type selector painting a muted stroke", [styled("line{stroke:#4f5d75}")]),
         ("a series group that states visibility and a nonzero opacity",
          [(AUTH_G, '<g visibility="visible" opacity="0.9" data-name="Auth"')]),
+        ("stroke=\"currentColor\" on a muted box when inherited color is house ink",
+         [(AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"'))]),
+        ("an accent color on a muted series that never uses currentColor",
+         [styled('[data-name="Auth"]{color:#bf4520}')]),
+        ("accent color on the focal series while a muted sibling uses stroke=\"currentColor\"",
+         [styled('[data-name="Checkout"]{color:#bf4520}'),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"'))]),
+        ("background-color:#bf4520 does not count as CSS color for currentColor",
+         [styled('[data-name="Auth"]{background-color:#bf4520}'),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"'))]),
+        ("fill:url(#currentColor) under accent color is not the currentColor keyword",
+         [styled('[data-name="Auth"]{color:#bf4520}[data-name="Auth"] rect{fill:url(#currentColor)}')]),
+        ("a commented-out /* --muted: currentColor; */ does not taint --muted",
+         [styled(':root{--muted:#4f5d75;/* --muted:currentColor; */}'
+                 '[data-name="Auth"]{color:#bf4520}[data-name="Auth"] rect{stroke:var(--muted)}')]),
+        ("disjoint sibling <g>s with accent color and currentColor do not combine",
+         [(AUTH_BOX, '<g style="color:#bf4520"><line x1="0" y1="0" x2="0" y2="0"/></g>'
+           '<g stroke="currentColor">' + AUTH_BOX + '</g>')]),
+        ("an unrelated page element .eyebrow{color:#bf4520} does not reach currentColor",
+         [styled(".eyebrow{color:#bf4520}"),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"'))]),
+        ("<text fill=\"currentColor\"> under accent color is excluded from mark accent",
+         [styled('[data-name="Auth"]{color:#bf4520}'),
+          (AUTH_BOX, AUTH_BOX + '<text x="0" y="0" fill="currentColor">note</text>')]),
+        ("an impossible sibling combinator color:#bf4520 does not reach currentColor",
+         [styled('.missing + [data-name="Auth"]{color:#bf4520}'),
+          (AUTH_BOX, AUTH_BOX.replace('stroke="#4f5d75"', 'stroke="currentColor"'))]),
+        ("an HTML <style> character reference stroke:&#99;urrentColor stays literal outside <svg>",
+         [styled('[data-name="Auth"]{color:#bf4520}[data-name="Auth"] rect{stroke:&#99;urrentColor}')]),
+        ("an SVG <style> CDATA character reference --cc:&#99;urrentColor stays literal",
+         [(AUTH_G, '<style><![CDATA[:root{--cc:&#99;urrentColor}]]></style>' + AUTH_G),
+          styled('[data-name="Auth"]{color:#bf4520}[data-name="Auth"] rect{stroke:var(--cc)}')]),
     ):
         h.expect_clean("%s passes" % title, shipped_with(*swaps))
 
@@ -1367,6 +1593,189 @@ def run_cases(h: Harness) -> int:
     ):
         h.expect_clean("%s passes" % title, shipped_with(styled(css)))
 
+    for bogus in ("</ g>", "</>"):
+        h.expect_findings(
+            "a bogus end tag does not break a sibling hide (%s)" % bogus,
+            shipped_with(
+                (AUTH_BOX, '<a class="x">%s</a>' % bogus + AUTH_BOX),
+                styled("a.x + rect{display:none}"),
+            ), 1, "series 'Auth'",
+        )
+        h.expect_clean(
+            "an unrelated bogus-end-tag sibling rule passes (%s)" % bogus,
+            shipped_with(
+                (AUTH_BOX, '<a class="x">%s</a>' % bogus + AUTH_BOX),
+                styled("a.y + rect{display:none}"),
+            ),
+        )
+
+    for title, opening, closing, selector in (
+        ("a paragraph implicitly closed by figure", '<p>intro<figure>', '</figure>',
+         'p + figure rect'),
+        ("a list item implicitly closed by another list item", '<ul><li>intro<li>', '</li></ul>',
+         'li + li rect'),
+        ("unreliable page-level child and descendant relationships",
+         '<p>intro<figure>', '</figure>', 'body > p + figure > svg rect'),
+    ):
+        h.expect_findings(
+            "%s cannot let hidden series pass" % title,
+            shipped_with((SVG_OPEN, opening + SVG_OPEN), ('</svg>', '</svg>' + closing),
+                         styled(selector + '{display:none}')),
+            5, "never drawn",
+        )
+
+    h.expect_findings(
+        "an HTML void name in SVG still contains its child before Auth",
+        shipped_with((AUTH_G, '<source class="x"><g></g></source>' + AUTH_G),
+                     styled('.x + [data-name="Auth"] rect{display:none}')),
+        1, "series 'Auth'",
+    )
+    h.expect_findings(
+        "a self-closing SVG source does not leave an open container",
+        shipped_with((AUTH_G, '<source class="x"/>' + AUTH_G),
+                     styled('.x + [data-name="Auth"] rect{display:none}')),
+        1, "series 'Auth'",
+    )
+    h.expect_findings(
+        "a browser-created body does not discard the sibling rule",
+        shipped_with(('<body>', ''), ('</body>', ''),
+                     (AUTH_G, '<g class="x"></g>' + AUTH_G),
+                     styled('body .x + [data-name="Auth"] rect{display:none}')),
+        1, "series 'Auth'",
+    )
+    for subject in ("p", "br", "unrecorded-element"):
+        h.expect_clean(
+            "a non-ancestor subject %s does not hide the page" % subject,
+            shipped_with(styled('h1 + %s{display:none}' % subject)),
+        )
+    h.expect_findings(
+        "a browser-created subject can hide its descendants",
+        shipped_with(('<body>', ''), ('</body>', ''),
+                     styled('head + body{display:none}')),
+        5, "never drawn",
+    )
+    h.expect_findings(
+        "browser-created head and body still hide every series",
+        shipped_with(('<head>', ''), ('</head>', ''), ('<body>', ''), ('</body>', ''),
+                     styled('head + body{display:none}')),
+        5, "never drawn",
+    )
+    h.expect_findings(
+        "an SVG namesake does not rule out a browser-created tbody ancestor",
+        shipped_with((SVG_OPEN, '<table><tr><td>' + SVG_OPEN),
+                     ('</svg>', '</svg></td></tr></table>'),
+                     (AUTH_G, '<tbody></tbody><g class="x"></g>' + AUTH_G),
+                     styled('tbody .x + [data-name="Auth"] rect{display:none}')),
+        1, "series 'Auth'",
+    )
+    h.expect_named(
+        "an HTML breakout makes later sibling relationships conservative",
+        shipped_with((AUTH_G, '<span class="x"/>' + AUTH_G),
+                     (AUTH_BOX, '<a class="y"></a>' + AUTH_BOX),
+                     styled('.x [data-name="Auth"] .y + rect{display:none}')),
+        "series 'Auth' has a bound <rect> hidden",
+    )
+
+    before_auth = (AUTH_G, '<g class="x"></g><!-- sibling -->' + AUTH_G)
+    for selector in ('.x + [data-name="Auth"] rect',
+                     '.x ~ [data-name="Auth"] rect',
+                     'svg > .x + [data-name="Auth"] > rect',
+                     '.frame svg .x + [data-name="Auth"] rect',
+                     'svg|g.x + [data-name="Auth"] rect',
+                     ':is(.x, .unknown) + [data-name="Auth"] rect'):
+        findings = h.run(shipped_with(before_auth, styled(selector + '{display:none}')))
+        h.check("sibling rule %s hides only Auth" % selector,
+                len(findings) == 1 and "series 'Auth'" in findings[0]
+                and "never drawn" in findings[0], "findings=%s" % findings)
+
+    for selector in ('.missing + [data-name="Auth"] rect',
+                     '.missing ~ [data-name="Auth"] rect',
+                     '[data-name="Catalog"] + [data-name="Auth"] rect',
+                     '[data-name="Auth"] + [data-name="Checkout"] rect',
+                     '.x + [data-name="Auth"] > g rect',
+                     '.x + .missing:is(.anything) rect'):
+        h.expect_clean("impossible sibling rule %s passes" % selector,
+                       shipped_with(before_auth, styled(selector + '{display:none}')))
+
+    for selector, expected in (
+        ('[data-name="Auth"] + [data-name="Catalog"] rect', "Catalog"),
+        ('[data-name="Auth"] ~ [data-name="Checkout"] line', "Checkout"),
+        ('[data-role="whisker-lo"] + [data-role="whisker-hi"]', "Auth"),
+        ('.x + [data-name="Auth"]', "Auth"),
+    ):
+        if selector.startswith('[data-role'):
+            selector = '[data-name="Auth"] ' + selector
+        findings = h.run(shipped_with(before_auth, styled(selector + '{opacity:0}')))
+        h.check("real sibling rule %s still hides %s" % (selector, expected),
+                len(findings) == 1 and "series %r" % expected in findings[0]
+                and "never drawn" in findings[0], "findings=%s" % findings)
+
+    h.expect_findings(
+        "sibling accent rule still catches a second focal series",
+        shipped_with(before_auth, styled('.x + [data-name="Auth"] rect{fill:#bf4520}')),
+        1, "at most one focal",
+    )
+    h.expect_clean(
+        "impossible sibling accent rule does not add a focal series",
+        shipped_with(styled('.missing + [data-name="Auth"] rect{fill:#bf4520}')),
+    )
+    h.expect_findings(
+        "a sibling rule hides only Auth's label",
+        shipped_with(before_auth, styled('.x + [data-name="Auth"] text{fill-opacity:0}')),
+        1, "hides its bound label",
+    )
+    h.expect_findings(
+        "a sibling tspan rule hides a bound label",
+        shipped_with(styled('tspan + tspan{display:none}'),
+                     (AUTH_LABEL, AUTH_LABEL.replace(
+                         '>Auth</text>', '><tspan>A</tspan><tspan>uth</tspan></text>'))),
+        1, "hides its bound label",
+    )
+    for combinator, names in (("+", ()), ("~", ("Auth",))):
+        source = shipped_with(
+            (AUTH_G, '<g class="x"></g><g></g>' + AUTH_G),
+            styled('.x %s [data-name="Auth"] rect{display:none}' % combinator),
+        )
+        findings = h.run(source)
+        h.check("%s respects intervening element siblings" % combinator,
+                len(findings) == len(names)
+                and all("series %r" % name in findings[index]
+                        for index, name in enumerate(names)), "findings=%s" % findings)
+
+    h.expect_findings(
+        "a descendant sibling inside a nested group hides only Auth",
+        shipped_with((AUTH_BOX, '<g class="nested"><g class="x"></g>' + AUTH_BOX + '</g>'),
+                     styled('[data-name="Auth"] > .nested .x + rect{display:none}')),
+        1, "series 'Auth'",
+    )
+    h.expect_findings(
+        "a sibling rule on a page ancestor still hides every series",
+        shipped_with(('<div class="frame">', '<div class="x"></div><div class="frame">'),
+                     styled('.x + .frame{display:none}')),
+        5, "never drawn",
+    )
+    h.expect_findings(
+        "unknown pseudo-classes retain surrounding attribute constraints",
+        shipped_with(before_auth,
+                     (AUTH_G, '<g data-note="x:y" data-name="Auth"'),
+                     styled('.x + [data-note="x:y"]:is(.unknown) rect{display:none}')),
+        1, "series 'Auth'",
+    )
+    h.expect_findings(
+        "duplicate sibling attributes use the browser's first attribute",
+        shipped_with((AUTH_G, '<g class="x" class="missing"></g>' + AUTH_G),
+                     styled('.x + [data-name="Auth"] rect{display:none}')),
+        1, "series 'Auth'",
+    )
+    fallback_rules = verify.selector_rules(
+        '<style>.x + [data-name="Auth"] rect{display:none}</style>', lambda css: True)
+    h.check(
+        "an unknown element position fails closed only within the selector suffix",
+        verify.css_matches("rect", set(), [("g", {"[data-name=auth]"})], fallback_rules)
+        and not verify.css_matches("rect", set(), [("g", {"[data-name=catalog]"})], fallback_rules)
+        and not verify.css_matches("line", set(), [("g", {"[data-name=auth]"})], fallback_rules),
+    )
+
     # Every compound left of the subject must match a strict ancestor, in
     # order: never the element itself, a sibling or a descendant.
     for title, css, count, needle in (
@@ -1415,7 +1824,8 @@ def run_cases(h: Harness) -> int:
     )
 
     for sibling in ("verify-slopegraph.py", "verify-bump.py",
-                    "verify-bubble.py", "verify-beeswarm.py"):
+                    "verify-bubble.py", "verify-beeswarm.py",
+                    "verify-git-graph.py"):
         script = ROOT / "scripts" / sibling
         if not script.is_file():
             print("skip  %s not on this branch; treaty case not applicable"

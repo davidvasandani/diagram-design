@@ -623,8 +623,8 @@ def check_export_surface_parity(verify) -> None:
             raise AssertionError(f"shipped export surfaces failed: {errors}")
 
         broken_cmd = fake_cmd.read_text(encoding="utf-8").replace(
-            "Both `--svg-only` and `--png-only` supplied",
-            "Both format flags supplied",
+            "More than one of `--svg-only`, `--png-only`, or `--pdf-only` supplied",
+            "More than one format flag supplied",
         )
         fake_cmd.write_text(broken_cmd, encoding="utf-8")
         errors = []
@@ -638,8 +638,8 @@ def check_export_surface_parity(verify) -> None:
             encoding="utf-8",
         )
         broken_prompt = fake_prompt.read_text(encoding="utf-8").replace(
-            "Both `--svg-only` and `--png-only` supplied",
-            "Both format flags supplied",
+            "More than one of `--svg-only`, `--png-only`, or `--pdf-only` supplied",
+            "More than one format flag supplied",
         )
         fake_prompt.write_text(broken_prompt, encoding="utf-8")
         errors = []
@@ -913,6 +913,66 @@ def check_architecture_delta_discovery(verify) -> None:
     print("OK Architecture delta: canonical routing requires its own discovery hook")
 
 
+def check_repository_only_script_citations(verify) -> None:
+    """A runnable repo-only command must say it lives in a repository checkout."""
+    missing = (
+        "references/type-treemap.md runs repository-only script "
+        "'scripts/verify-treemap.py' without saying so; write it as "
+        "<repo-root>/scripts/... or name the repository checkout"
+    )
+    render_missing = (
+        "references/type-treemap.md runs repository-only script "
+        "'scripts/lint-render.py' without saying so; write it as "
+        "<repo-root>/scripts/... or name the repository checkout"
+    )
+    cases = (
+        # A reader inside an installed skill runs what the line tells them to.
+        ("python3 scripts/verify-treemap.py assets/x.html\n", [missing]),
+        ("Run python3 scripts/verify-treemap.py --all first.\n", [missing]),
+        # Naming the checkout, or writing the placeholder, is the honest form.
+        ("python3 <repo-root>/scripts/verify-treemap.py --all\n", []),
+        ("From a repository checkout: python3 scripts/verify-treemap.py --all\n", []),
+        ("python3 scripts/verify-treemap.py --all  # repository's `scripts/`\n", []),
+        # Prose that names where the check lives is true in the repository, and
+        # an installed agent is not asked to type the path.
+        ("`scripts/verify-treemap.py` checks this at build time.\n", []),
+        ("See scripts/verify-treemap.py for the rule.\n", []),
+        # A bare path with no interpreter prefix is not a command a reader runs.
+        ("`scripts/lint-render.py` gates the render pass.\n", []),
+        # ...but the same path followed by a flag is pasteable, so it is judged.
+        ("`scripts/lint-render.py --all` renders every template.\n", [render_missing]),
+        ("`scripts/verify-treemap.py --all` rechecks the shares.\n", [missing]),
+        ("`python3 <repo-root>/scripts/lint-render.py --all` (repository checkout)\n", []),
+        ("`scripts/lint-render.py --all` (repository checkout) renders it.\n", []),
+        # Only the documented command prefixes are judged.
+        ("python3 scripts/report-issue.py --draft\n", []),
+        ("python3.11 scripts/verify-treemap.py --all\n", []),
+    )
+    with tempfile.TemporaryDirectory(prefix="verify-docs-sync-citations-") as temp_dir:
+        skill = Path(temp_dir)
+        for text, expected in cases:
+            errors: list[str] = []
+            verify.check_repository_only_script_citations(
+                errors, text, skill, "references/type-treemap.md"
+            )
+            if errors != expected:
+                raise AssertionError(f"citation rule misread {text!r}: {errors}")
+
+        # A checker that ships with the skill is correctly cited by a bare path,
+        # so the rule must clear it rather than demand a repository qualifier.
+        attacker = skill / "scripts/verify-shipped.py"
+        attacker.parent.mkdir(parents=True, exist_ok=True)
+        attacker.write_text("# ships\n", encoding="utf-8")
+        errors = []
+        verify.check_repository_only_script_citations(
+            errors, "python3 scripts/verify-shipped.py --all\n", skill, "SKILL.md"
+        )
+        if errors:
+            raise AssertionError(f"a packaged checker was reported as repo-only: {errors}")
+        attacker.unlink()
+    print("OK repository-only citations: runnable commands name their checkout")
+
+
 def main() -> int:
     verify = load_verify_module()
     check_architecture_delta_discovery(verify)
@@ -1112,6 +1172,82 @@ def main() -> int:
         raise AssertionError(
             f"output review without pending user verification was not reported: {errors}"
         )
+
+    skill_md = (ROOT / "skills/diagram-design/SKILL.md").read_text(encoding="utf-8")
+    onboarding_md = (
+        ROOT / "skills/diagram-design/references/onboarding.md"
+    ).read_text(encoding="utf-8")
+    errors = []
+    verify.check_unattended_style_gate(errors, skill_md, onboarding_md)
+    if errors:
+        raise AssertionError(f"canonical unattended style gate failed: {errors}")
+
+    skill_expected = (
+        "SKILL.md §0 lost the unattended-runs branch of the style gate "
+        "(explicit, never-silent default; ADR 0022)"
+    )
+    for old, new, label in (
+        ("Never ship it silently. ", "", "silent default"),
+        (" and can be restyled on request", "", "restyle offer"),
+        (" without writing a marker or editing `style-guide.md`", "", "consent writes"),
+        ("If a user can answer, ask. ", "", "skipping the question when a user can answer"),
+        ("onboarding.md#unattended-runs", "onboarding.md", "lost route"),
+    ):
+        errors = []
+        verify.check_unattended_style_gate(
+            errors, skill_md.replace(old, new, 1), onboarding_md
+        )
+        if errors != [skill_expected]:
+            raise AssertionError(f"SKILL.md §0 {label} was not reported: {errors}")
+
+    # The branch must sit in §0; the same words elsewhere do not count.
+    gate_paragraph = next(
+        line for line in skill_md.splitlines() if line.startswith("**Unattended runs**")
+    )
+    moved = skill_md.replace(gate_paragraph + "\n", "", 1).replace(
+        "## 1. Philosophy", "## 1. Philosophy\n\n" + gate_paragraph, 1
+    )
+    errors = []
+    verify.check_unattended_style_gate(errors, moved, onboarding_md)
+    if errors != [skill_expected]:
+        raise AssertionError(f"unattended branch outside §0 was not reported: {errors}")
+
+    errors = []
+    verify.check_unattended_style_gate(
+        errors, skill_md, onboarding_md.replace("## Unattended runs", "## Batch runs", 1)
+    )
+    if errors != ["onboarding.md has no '## Unattended runs' section"]:
+        raise AssertionError(f"missing onboarding section was not reported: {errors}")
+
+    # A case-only heading edit keeps the `#unattended-runs` anchor: it must still
+    # pass, not crash on a case-sensitive lookup.
+    errors = []
+    verify.check_unattended_style_gate(
+        errors, skill_md, onboarding_md.replace("## Unattended runs", "## Unattended Runs", 1)
+    )
+    if errors:
+        raise AssertionError(f"case-only onboarding heading edit failed: {errors}")
+
+    onboarding_expected = (
+        "onboarding.md 'Unattended runs' lost a rule: marker first, no default "
+        "for a named profile, (e) without asking, no marker or style-guide writes, "
+        "a stated default with its restyle offer, or asking when a user can answer"
+    )
+    for old, label in (
+        ("Resolve any `.diagram-design` marker first", "marker-first resolution"),
+        ("never substitute the default skin for a named profile", "named-profile guard"),
+        ("Do not write a `.diagram-design` marker and do not edit `style-guide.md`",
+         "consent writes"),
+        ("Never ship the default skin silently.", "silent default"),
+        ("can be restyled on request", "restyle offer"),
+        ("When a user can answer, the gate asks as usual.", "interactive fallback"),
+    ):
+        errors = []
+        verify.check_unattended_style_gate(
+            errors, skill_md, onboarding_md.replace(old, "Proceed.", 1)
+        )
+        if errors != [onboarding_expected]:
+            raise AssertionError(f"onboarding {label} loss was not reported: {errors}")
 
     line_dark = (
         ROOT / "skills/diagram-design/assets/example-line-dark.html"
@@ -2100,6 +2236,18 @@ diagram-design/
             raise AssertionError(f"data-single tab raised false variant error: {errs}")
         print("OK gallery: data-single tab exempt from variant check")
 
+        template_tab = (
+            '<button data-type="explore" data-template data-single data-parent-type="x">'
+            '<span class="eyebrow">01a</span>Interactive topology</button>'
+        )
+        html = make_gallery_html(make_tab("x", "01"), template_tab)
+        errs = run_gallery_check(html, full_trio)
+        if not any("missing template-explore.html" in error for error in errs):
+            raise AssertionError(f"missing gallery template was not reported: {errs}")
+        errs = run_gallery_check(html, full_trio + ["template-explore.html"])
+        if errs:
+            raise AssertionError(f"gallery template raised unexpected errors: {errs}")
+
         # 6. Complete non-single tab (all three variants present) passes.
         html = make_gallery_html(make_tab("x", "01"))
         errs = run_gallery_check(html, full_trio)
@@ -2293,14 +2441,16 @@ diagram-design/
     check_mutate_line_endings()
     check_split_routes(verify)
     check_export_surface_parity(verify)
+    check_repository_only_script_citations(verify)
 
     print(
         "PASS: docs sync checks references, style-guide anchors, asset citations, "
         "strict-bundler packaging, "
         "routing surfaces, size-preset surfaces, Factory install contract, type-count routing, High-Level invariants, "
         "font-link parity, the Cyrillic title fallback order, the type-ramp contract, "
-        "split routing, the CRLF fixture fallback in the fixture helper, and gallery guards "
-        "(parent/variant model, contiguous ordinals, variant letters, type parity)"
+        "split routing, the CRLF fixture fallback in the fixture helper, gallery guards "
+        "(parent/variant model, contiguous ordinals, variant letters, type parity), "
+        "and repository-only script citations"
     )
     return 0
 
