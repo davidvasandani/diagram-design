@@ -77,7 +77,8 @@ Exit: 0 clean, 1 findings, 2 usage.
 
 from __future__ import annotations
 
-from css_property_scan import escaped_property_findings
+from css_amount import invisible_amount
+from css_property_scan import CSS_STRING_RE, blank_css_strings, escaped_property_findings
 
 import argparse
 import html
@@ -89,16 +90,28 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ASSET_DIR = ROOT / "skills/diagram-design/assets"
 
-CIRCLE_RE = re.compile(r"<circle\b(?P<attrs>[^>]*?)/?>", re.IGNORECASE)
-PATH_RE = re.compile(r"<path\b(?P<attrs>[^>]*?)/?>", re.IGNORECASE)
-TEXT_RE = re.compile(r"<text\b(?P<attrs>[^>]*)>(?P<body>.*?)</text>",
+# One unit of a tag's inside, read as the HTML tokenizer does: a separator
+# (ASCII whitespace or `/`), or one attribute. A name runs to whitespace, `/`,
+# `>` or `=`; a quoted value opens only right after `name=`, so a `>` in it
+# does not end the tag; an unquoted value runs to whitespace or `>`, quotes
+# and all. The lookaheads keep every name and value whole, so each input has
+# one parse and a tag with no end fails in linear time.
+TAG_BODY = (
+    r"""(?:[\t\n\f\r /]|[^\t\n\f\r />][^\t\n\f\r />=]*(?![^\t\n\f\r />=])"""
+    r"""(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"|'[^']*'"""
+    r"""|[^\t\n\f\r >"'][^\t\n\f\r >]*(?![^\t\n\f\r >])|(?=>))"""
+    r"""|(?![\t\n\f\r ]*=)))"""
+)
+CIRCLE_RE = re.compile(r"<circle\b(?P<attrs>" + TAG_BODY + r"*?)/?>", re.IGNORECASE)
+PATH_RE = re.compile(r"<path\b(?P<attrs>" + TAG_BODY + r"*?)/?>", re.IGNORECASE)
+TEXT_RE = re.compile(r"<text\b(?P<attrs>" + TAG_BODY + r"*)>(?P<body>.*?)</text>",
                      re.IGNORECASE | re.DOTALL)
-COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-NAMED_RE = re.compile(r"<(?P<tag>title|desc)\b[^>]*>(?P<body>.*?)</(?P=tag)>",
+COMMENT_RE = re.compile(r"<!--(?:-?>|.*?--!?>)", re.DOTALL)
+NAMED_RE = re.compile(r"<(?P<tag>title|desc)\b" + TAG_BODY + r"*>(?P<body>.*?)</(?P=tag)>",
                       re.IGNORECASE | re.DOTALL)
 CONTAINER_TAGS = r"g|svg|defs|symbol|marker|mask|clipPath|pattern"
 GROUP_OPEN_RE = re.compile(
-    r"<(?P<tag>%s)\b(?P<attrs>[^>]*?)(?P<selfclose>/?)>" % CONTAINER_TAGS,
+    r"<(?P<tag>%s)\b(?P<attrs>%s*?)(?P<selfclose>/?)>" % (CONTAINER_TAGS, TAG_BODY),
     re.IGNORECASE,
 )
 GROUP_CLOSE_RE = re.compile(r"</(?:%s)\s*>" % CONTAINER_TAGS, re.IGNORECASE)
@@ -112,7 +125,7 @@ CSS_HIDES_RE = re.compile(
     r")",
     re.IGNORECASE,
 )
-STYLE_RE = re.compile(r"<style\b[^>]*>(?P<body>.*?)(?:</style\s*>|\Z)",
+STYLE_RE = re.compile(r"<style\b" + TAG_BODY + r"*>(?P<body>.*?)(?:</style\s*>|\Z)",
                       re.IGNORECASE | re.DOTALL)
 CSS_MOVES_MARK_RE = re.compile(
     r"(?:^|[{;}\n])\s*(?:-(?:webkit|moz|ms|o)-)?"
@@ -122,9 +135,16 @@ CSS_MOVES_MARK_RE = re.compile(
     r"\s*:",
     re.IGNORECASE,
 )
-TAG_RE = re.compile(r"<[^>]+>")
+TAG_RE = re.compile(r"<" + TAG_BODY + r"+>")
+# An attribute as the HTML tokenizer reads it: a quoted value, an unquoted
+# value (`display=none`), or no value at all (`<div hidden>`), which a
+# browser treats as present with an empty value. An unquoted value ends only
+# at whitespace or `>`, and a name at whitespace, `/`, `=` or `>` (a quote is
+# part of it), as in TAG_BODY. Whitespace is ASCII only, as in HTML: a
+# no-break space is a value character.
 ATTR_RE = re.compile(
-    r"""(?P<name>[\w:-]+)\s*=\s*(?P<quote>["'])(?P<value>.*?)(?P=quote)""",
+    r"""(?P<name>[^\t\n\f\r />][^\t\n\f\r />=]*)(?:[\t\n\f\r ]*=[\t\n\f\r ]*"""
+    r"""(?:(?P<quote>["'])(?P<value>.*?)(?P=quote)|(?P<bare>[^\t\n\f\r >]*)))?""",
     re.DOTALL,
 )
 DECLARES_SPAN_RE = re.compile(r"\bdata-span\s*=", re.IGNORECASE)
@@ -236,7 +256,7 @@ def line_of(source: str, offset: int) -> int:
 # A <style> body is raw text, so comment markers inside it do not hide its
 # rules; the leftmost match wins, so a <style> inside a real comment is blanked.
 STYLE_OR_COMMENT_RE = re.compile(
-    r"<style\b[^>]*>.*?(?:</style\s*>|\Z)|<!--.*?-->", re.IGNORECASE | re.DOTALL)
+    r"<style\b" + TAG_BODY + r"*>.*?(?:</style\s*>|\Z)|<!--(?:-?>|.*?--!?>)", re.IGNORECASE | re.DOTALL)
 
 
 def blank_comments(source: str) -> str:
@@ -250,7 +270,8 @@ def attrs_of(raw: str) -> dict:
     for match in ATTR_RE.finditer(raw):
         name = match.group("name").lower()
         if name not in found:
-            found[name] = html.unescape(match.group("value"))
+            value = match.group("value") if match.group("quote") else match.group("bare")
+            found[name] = html.unescape(value or "")
     return found
 
 
@@ -297,57 +318,6 @@ def looks_like_arc_diagram(path: Path, source: str) -> bool:
     return "arc diagram" in text or "arcdiagram" in text.replace("-", " ")
 
 
-# Quoted CSS data is not a declaration: `--note: "a;transform:b"` moves nothing (#431).
-# A quote opens a string only where the browser tokenizes one, so a comment, an
-# unquoted url() (escapes included, so `url(a\)"b)` is one token; not a `url(` right
-# after a name character, `#`, `@` or a NUL (read as U+FFFD), as in `myurl(`, `#url(` or
-# `@url(`) and an escaped character are consumed first and kept as written. A string
-# that never closes on its line is kept as well - a line feed, carriage return or form
-# feed ends it - so the checker still fails closed on it, though its `/*` and `*/`
-# become spaces: they open and close no comment. Every other character of a string becomes a space and its newlines
-# stay, so each offset and line number still points into the CSS as written.
-# Only a string in a declaration is blanked. One the next `{` follows before any `;` or `}`
-# sits in a selector or an at-rule prelude, as does one in a statement that starts with
-# `@`; it is kept exactly as written, because selectors are matched against it. Inside
-# a url() every character but a name character becomes `_`. Comments are removed with
-# blank_comments_outside_strings, never a bare `/* ... */` regex, so a `/*` or `*/` in a
-# kept string opens and closes no comment.
-# CSS the browser may read differently comes back unblanked: a character reference
-# (decoded before CSS sees it inside <svg> and in every attribute value) or an escape
-# left outside a string (`u\72 l(` is `url(`). Its `/*` and `*/` become spaces, since
-# a string may hold them, so no comment remover can hide a declaration in it.
-CSS_STRING_RE = re.compile(
-    r"""/\*.*?(?:\*/|\Z)|(?<![-#@\w\x00\x80-\U0010ffff])url\((?![ \t\n\r\f]*["'])(?:\\[\s\S]|[^)\\])*\)|\\[\s\S]"""
-    r"""|(?P<string>"(?:\\[\s\S]|[^"\\\n\r\f])*"|'(?:\\[\s\S]|[^'\\\n\r\f])*')"""
-    r"""|(?P<bad>"(?:\\[\s\S]|[^"\\\n\r\f])*|'(?:\\[\s\S]|[^'\\\n\r\f])*)""",
-    re.DOTALL | re.IGNORECASE,
-)
-
-
-def blank_css_strings(css: str) -> str:
-    """CSS with the contents of every quoted string in a declaration blanked, same length and lines."""
-    masked = CSS_STRING_RE.sub(lambda found: " " * len(found.group()), css)
-
-    def blank(found):
-        text = found.group()
-        if text[0] in "/\\":
-            return text  # a comment or an escape
-        if found.group("bad") is not None:
-            return text.replace("/*", "  ").replace("*/", "  ")
-        if text[0] not in "\"'":
-            return text[:4] + re.sub(r"[^\w\n-]", "_", text[4:-1]) + ")"  # url()
-        after = re.compile(r"[{;}]").search(masked, found.end())
-        start = max(masked.rfind(mark, 0, found.start()) for mark in "{;}") + 1
-        if (after and after.group() == "{") or masked[start:found.start()].lstrip().startswith("@"):
-            return text
-        return re.sub(r"[^\n]", " ", text)
-
-    blanked = CSS_STRING_RE.sub(blank, css)
-    if "\\" in blanked or html.unescape(css) != css:
-        return css.replace("/*", "  ").replace("*/", "  ")
-    return blanked
-
-
 def blank_comments_outside_strings(css: str) -> str:
     """CSS with every comment the browser sees turned to spaces, newlines kept, same length.
 
@@ -372,19 +342,9 @@ def transform_carrier(attrs: dict):
     return None
 
 
-def invisible_amount(value) -> bool:
-    text = str(value).split("!")[0].strip().lower()
-    scale = 1.0
-    if text.endswith("%"):
-        text, scale = text[:-1], 0.01
-    try:
-        amount = float(text) * scale
-    except ValueError:
-        return False
-    return math.isfinite(amount) and amount <= 0
-
-
 def hidden_carrier(attrs: dict):
+    if "hidden" in attrs:
+        return "hidden"
     if attrs.get("display", "").strip().lower() == "none":
         return "display=%r" % attrs["display"]
     if attrs.get("visibility", "").strip().lower() in ("hidden", "collapse"):
@@ -468,7 +428,8 @@ CSS_ALL_RE = re.compile(r"(?:^|[{};\s])all\s*:", re.IGNORECASE)
 KEYFRAMES_RE = re.compile(r"@(?:-[a-z]+-)?keyframes\b", re.IGNORECASE)
 CSS_STROKE_WIDTH_RE = re.compile(r"(?:^|[{};\s])stroke-width\s*:\s*(?P<amount>[^;}]*)",
                                  re.IGNORECASE)
-OPEN_TAG_RE = re.compile(r"<(?P<close>/?)(?P<tag>[A-Za-z][\w:-]*)\b(?P<attrs>[^>]*?)(?P<selfclose>/?)>")
+OPEN_TAG_RE = re.compile(
+    r"<(?P<close>/?)(?P<tag>[A-Za-z][\w:-]*)\b(?P<attrs>" + TAG_BODY + r"*?)(?P<selfclose>/?)>")
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
              "meta", "source", "track", "wbr"}
 

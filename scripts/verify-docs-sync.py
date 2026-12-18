@@ -71,7 +71,7 @@ LOOP_REFERENCE = ROOT / "skills/diagram-design/references/type-loop.md"
 LOOP_EXAMPLE_GLOB = "example-loop*.html"
 OUTPUT_SPEC_REFERENCE = ROOT / "skills/diagram-design/references/output-spec.md"
 VARIANTS = ("", "-dark", "-full")
-VISUAL_TYPE_COUNT = 52
+VISUAL_TYPE_COUNT = 55
 AGENT_SKILLS_DESCRIPTION_MAX = 1024
 PLUGIN_DESCRIPTION_MAX = 500
 # Types whose selection-table name differs from its description vocabulary.
@@ -137,8 +137,11 @@ REQUIRED_PACKAGED_RUNTIME_FILES = frozenset(
         "scripts/plantuml_extract.py",
         "scripts/export_svg.py",
         "scripts/export_png.py",
+        "scripts/export_pdf.py",
+        "scripts/report_issue.py",
         "assets/template.html",
         "assets/template-dark.html",
+        "assets/template-explore.html",
         "assets/template-full.html",
         "assets/template-motion.html",
         "assets/template-terminal.html",
@@ -202,6 +205,57 @@ def check_onboarding_user_verification(errors: list[str], markdown: str) -> None
     if not (identifies_output and tasks_user and stays_pending):
         errors.append(
             "onboarding.md does not require user verification of the output document"
+        )
+
+
+def check_unattended_style_gate(
+    errors: list[str], skill_markdown: str, onboarding_markdown: str
+) -> None:
+    """Unattended runs take an explicit, never-silent default through §0 (ADR 0022)."""
+    gate = skill_markdown.split("## 0.", 1)[-1].split("\n## ", 1)[0]
+    skill = normalized(gate)
+    skill_ok = (
+        "**unattended runs**" in skill
+        and "take **(e)** without writing a marker or editing `style-guide.md`" in skill
+        and "state beside the deliverable that it uses the shipped default skin" in skill
+        and "can be restyled on request" in skill
+        and "never ship it silently" in skill
+        and "if a user can answer, ask" in skill
+        and "(references/onboarding.md#unattended-runs)" in skill
+    )
+    if not skill_ok:
+        errors.append(
+            "SKILL.md §0 lost the unattended-runs branch of the style gate "
+            "(explicit, never-silent default; ADR 0022)"
+        )
+
+    # One case-insensitive match both finds the section and proves it exists, so a
+    # case-only heading edit (same `#unattended-runs` anchor) cannot crash the check.
+    heading = re.search(
+        r"^##[ \t]+unattended runs[ \t]*#*[ \t]*$",
+        onboarding_markdown,
+        re.IGNORECASE | re.MULTILINE,
+    )
+    if heading is None:
+        errors.append("onboarding.md has no '## Unattended runs' section")
+        return
+    section = onboarding_markdown[heading.end():].split("\n## ", 1)[0]
+    text = normalized(section)
+    onboarding_ok = (
+        "resolve any `.diagram-design` marker first" in text
+        and "never substitute the default skin for a named profile" in text
+        and "take **(e) default** without asking" in text
+        and "do not write a `.diagram-design` marker and do not edit `style-guide.md`" in text
+        and "state beside the deliverable" in text
+        and "can be restyled on request" in text
+        and "never ship the default skin silently" in text
+        and "when a user can answer, the gate asks as usual" in text
+    )
+    if not onboarding_ok:
+        errors.append(
+            "onboarding.md 'Unattended runs' lost a rule: marker first, no default "
+            "for a named profile, (e) without asking, no marker or style-guide writes, "
+            "a stated default with its restyle offer, or asking when a user can answer"
         )
 
 
@@ -310,23 +364,30 @@ def check_description(errors: list[str]) -> None:
             )
 
 
-def gallery_types(source: str) -> list[str]:
-    return re.findall(r'data-type="([^"]+)"', source)
-
-
 def check_gallery(errors: list[str]) -> None:
     source = GALLERY.read_text(encoding="utf-8")
-    types = gallery_types(source)
-    if not types:
+    reachable: set[str] = set()
+    for tag in re.findall(r"<button[^>]*>", source):
+        match = re.search(r'data-type="([^"]*)"', tag)
+        if not match:
+            continue
+        name = match.group(1)
+        if not re.fullmatch(r"[a-z0-9-]+", name):
+            errors.append(f"gallery tab has an invalid data-type: {name!r}")
+            continue
+        prefix = "template" if "data-template" in tag else "example"
+        variants = ("",) if "data-single" in tag else VARIANTS
+        for variant in variants:
+            filename = f"{prefix}-{name}{variant}.html"
+            reachable.add(filename)
+            if not (ASSET_DIR / filename).is_file():
+                errors.append(f"gallery tab {name!r} is missing {filename}")
+    if not reachable:
         errors.append("gallery has no data-type tabs")
         return
-    reachable = {f"example-{name}{variant}.html" for name in types for variant in VARIANTS}
     on_disk = {path.name for path in ASSET_DIR.glob("example-*.html")}
     for name in sorted(on_disk - reachable):
         errors.append(f"gallery cannot reach shipped example {name}; add a tab to assets/index.html")
-    for name in sorted(types):
-        if f"example-{name}.html" not in on_disk:
-            errors.append(f"gallery tab {name!r} points at a missing example-{name}.html")
     # Parse eyebrow numbers and parent-type bindings from tab buttons.
     # Independent tabs carry a bare number and form a contiguous ascending
     # 01..N sequence in document order. A variant (data-parent-type) carries
@@ -413,25 +474,6 @@ def check_gallery(errors: list[str]) -> None:
                 f"the next variant of {parent!r} must be {tab_eyebrows[parent] + next_letter!r}"
             )
         next_letter = chr(ord(tab_suffixes[t] or next_letter) + 1)
-    # Detect data-single types so we can skip the three-variant check for them.
-    single_types: set[str] = set()
-    for btn in re.finditer(r"<button[^>]+>", source):
-        tag = btn.group(0)
-        if "data-single" in tag:
-            tm = re.search(r'data-type="([^"]+)"', tag)
-            if tm:
-                single_types.add(tm.group(1))
-    # Verify that every non-single gallery tab has dark and full variants on disk.
-    for name in sorted(types):
-        if name in single_types:
-            continue
-        for variant in ("-dark", "-full"):
-            fname = f"example-{name}{variant}.html"
-            if fname not in on_disk:
-                errors.append(
-                    f"gallery tab {name!r} is missing {fname}; "
-                    "add the variant or mark the tab data-single"
-                )
 
 
 def check_gallery_type_parity(errors: list[str], gallery: Path, references: Path) -> None:
@@ -601,6 +643,52 @@ def check_packaged_support_references(
             f"SKILL.md does not expose required packaged runtime file {target!r}; "
             "strict skill bundlers will omit it"
         )
+
+
+# A *runnable* instruction, not a mention: prose that says "`scripts/verify-x.py`
+# checks this" describes where the check lives and is true in the repository.
+# Asking a reader to type the path is what breaks inside an installed skill.
+#
+# Two shapes ask the reader to type: an interpreter prefix, and an inline-code
+# path followed straight by a flag. Both are pasteable out of an installed
+# skill, where scripts/ does not exist. A bare mention with no flag is not.
+README_ONLY_SCRIPT = re.compile(
+    r"python3\s+(?P<path>(?:<repo-root>/)?scripts/(?:verify|test-verify|lint|build)-[\w.-]+\.py)"
+)
+BACKTICK_FLAG_SCRIPT = re.compile(
+    r"`(?P<path>(?:<repo-root>/)?scripts/(?:verify|test-verify|lint|build)-[\w.-]+\.py)\s+--[\w-]"
+)
+REPOSITORY_ONLY_SCRIPTS = (README_ONLY_SCRIPT, BACKTICK_FLAG_SCRIPT)
+# A citation is honest when the same line says the file lives in the repository
+# checkout, or when it is written as <repo-root>/scripts/... . Without either, a
+# reader inside an installed skill runs a path that is not there.
+REPOSITORY_QUALIFIER = re.compile(
+    r"repository checkout|repo-root|repository's `scripts/`|in the repository|maintainer-checkout",
+    re.IGNORECASE,
+)
+
+
+def check_repository_only_script_citations(
+    errors: list[str], markdown: str, skill_directory: Path, name: str
+) -> None:
+    """Require every runnable repo-only command to say it is repository-only."""
+    for line in markdown.splitlines():
+        targets = {
+            match.group("path")
+            for pattern in REPOSITORY_ONLY_SCRIPTS
+            for match in pattern.finditer(line)
+        }
+        for target in sorted(targets):
+            if target.startswith("<repo-root>/"):
+                continue  # already names the checkout
+            if (skill_directory / target).is_file():
+                continue  # it ships; a bare path is correct
+            if REPOSITORY_QUALIFIER.search(line):
+                continue
+            errors.append(
+                f"{name} runs repository-only script {target!r} without saying so; "
+                "write it as <repo-root>/scripts/... or name the repository checkout"
+            )
 
 
 def check_routing_surfaces(errors: list[str], root: Path) -> None:
@@ -1772,7 +1860,7 @@ def export_defaults_error(name: str, text: str) -> str | None:
         match = PRODUCE_BOTH.search(bullet)
         if not match:
             continue
-        flags = [flag for flag in ("--svg-only", "--png-only") if flag in bullet[: match.start()]]
+        flags = [flag for flag in ("--svg-only", "--png-only", "--pdf-only") if flag in bullet[: match.start()]]
         if flags:
             return (
                 f"{name} Defaults lists {', '.join(flags)} among the cases that produce "
@@ -1785,7 +1873,7 @@ def export_defaults_error(name: str, text: str) -> str | None:
 def check_export_surface_parity(errors: list[str], root: Path) -> None:
     """commands/export-diagram.md and prompts/export-diagram.md must both carry the mutual-exclusion rule.
 
-    Neither may list `--svg-only` or `--png-only` among the cases its Defaults
+    Neither may list `--svg-only`, `--png-only`, or `--pdf-only` among the cases its Defaults
     says produce both formats, since each flag emits only its own format (#474).
     """
     command_path = root / "commands/export-diagram.md"
@@ -1798,14 +1886,14 @@ def check_export_surface_parity(errors: list[str], root: Path) -> None:
         return
     command_text = command_path.read_text(encoding="utf-8")
     prompt_text = prompt_path.read_text(encoding="utf-8")
-    rule_re = re.compile(r"--svg-only.*--png-only.*mutually exclusive", re.IGNORECASE)
+    rule_re = re.compile(r"--svg-only.*--png-only.*--pdf-only.*mutually exclusive", re.IGNORECASE)
     if not rule_re.search(command_text):
         errors.append(
-            "commands/export-diagram.md missing `--svg-only` and `--png-only` mutual-exclusion rule"
+            "commands/export-diagram.md missing `--svg-only`, `--png-only`, and `--pdf-only` mutual-exclusion rule"
         )
     if not rule_re.search(prompt_text):
         errors.append(
-            "prompts/export-diagram.md missing `--svg-only` and `--png-only` mutual-exclusion rule"
+            "prompts/export-diagram.md missing `--svg-only`, `--png-only`, and `--pdf-only` mutual-exclusion rule"
         )
     for name, text in (
         ("commands/export-diagram.md", command_text),
@@ -1835,6 +1923,13 @@ def main() -> int:
         SKILL.read_text(encoding="utf-8"),
         SKILL.parent,
     )
+    check_repository_only_script_citations(
+        errors, SKILL.read_text(encoding="utf-8"), SKILL.parent, "SKILL.md"
+    )
+    for reference in sorted((SKILL.parent / "references").glob("*.md")):
+        check_repository_only_script_citations(
+            errors, reference.read_text(encoding="utf-8"), SKILL.parent, reference.name
+        )
     check_type_counts(errors, ROOT)
     check_high_level_reference(errors, HIGH_LEVEL_REFERENCE.read_text(encoding="utf-8"))
     check_onboarding_trust_boundary(
@@ -1842,6 +1937,11 @@ def main() -> int:
     )
     check_onboarding_user_verification(
         errors, ONBOARDING_REFERENCE.read_text(encoding="utf-8")
+    )
+    check_unattended_style_gate(
+        errors,
+        SKILL.read_text(encoding="utf-8"),
+        ONBOARDING_REFERENCE.read_text(encoding="utf-8"),
     )
     check_line_dark_skin(errors, LINE_DARK_EXAMPLE.read_text(encoding="utf-8"))
     check_loop_station_origin(
@@ -1872,7 +1972,8 @@ def main() -> int:
         "reference links and style-guide anchors, asset citations, packaged support "
         "files, routing surfaces, size-preset surfaces, "
         "manifest descriptions, Factory install contract, type-count routing, "
-        "High-Level invariants, onboarding trust boundary, Line dark-skin contract, "
+        "High-Level invariants, onboarding trust boundary, unattended style gate, "
+        "Line dark-skin contract, "
         "Loop station origin, "
         "font-link parity, title fallback order, type-ramp contract, registered legacy "
         "type sizes, split routing, export surface parity"

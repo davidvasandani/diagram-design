@@ -1,6 +1,6 @@
 # Trace — interactive reach for Granovetter diagrams
 
-Routed from [type-granovetter.md](type-granovetter.md). Optional. A diagram is static by default (ADR 0001); the trace layer is the second pinned controller, admitted by ADR 0020 for one job: letting a reader explore **reach** in a Granovetter diagram without changing what the static frame says.
+Routed from [type-granovetter.md](type-granovetter.md). Optional. A diagram is static by default (ADR 0001); the trace layer is the third pinned controller, admitted by ADR 0024 for one job: letting a reader explore **reach** in a Granovetter diagram without changing what the static frame says.
 
 ## What it does
 
