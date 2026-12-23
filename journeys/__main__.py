@@ -10,6 +10,9 @@ from .model import Invalid, canonical, read, validate, validate_results
 
 
 def main(argv=None):
+    # Pipes on Windows inherit the local code page even when files use UTF-8.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     cli = argparse.ArgumentParser(prog="python -m journeys")
     cli.add_argument("command", choices=["validate", "diff", "impact", "render", "verify"])
     cli.add_argument("definition", type=Path)

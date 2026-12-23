@@ -59,6 +59,12 @@ class Journeys(unittest.TestCase):
         self.assertEqual([c["kind"] for c in compare(self.doc, self.proposal)], ["order"])
         self.assertIn("missing-test", {r["status"] for r in cli("validate", SOURCE)["coverage"]})
 
+    def test_utf8_output_on_legacy_code_pages(self):
+        result = subprocess.run([sys.executable, "-m", "journeys", "render", str(SOURCE)],
+                                cwd=ROOT, env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+                                capture_output=True, check=True, timeout=30)
+        self.assertEqual(result.stdout, render(self.doc, analyze(self.doc)).encode("utf-8"))
+
     def test_invalid(self):
         for code, edit in [
             ("duplicate_id", lambda f: f["steps"].append(f["steps"][0])),
