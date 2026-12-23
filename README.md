@@ -567,6 +567,10 @@ python3 scripts/check-diagrams.py 'docs/diagrams/**/*.html'
 
 ---
 
+### Optional journey checks
+
+The [journeys module](journeys/README.md) compares versioned JSON flows, draws offline swimlanes and reports application test evidence supplied by your project. It has its own advisory Action and read-only MCP tools. The existing diagram check works independently.
+
 ## Export to PNG / SVG
 
 Diagrams ship as self-contained HTML, but you can export the diagram itself for Figma, slides, or social cards. SVG export also carries CDATA-wrapped diagram CSS, including selectors bound to the original SVG root, and preserves quoted selector values containing comment delimiters. Numeric character references in SVG text and attributes retain their HTML meaning (for example, `&#128;` stays `€`). You can export `流程.html` directly to `流程.svg` without renaming the source. Use the slash command for your agent:

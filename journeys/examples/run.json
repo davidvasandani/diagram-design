@@ -1,0 +1,7 @@
+{"schemaVersion":1,"results":[
+  {"test":"member","rule":"eligible","revision":"demo","status":"passed","provenance":"application","reference":"Membership run 41"},
+  {"test":"renew","rule":"eligible","revision":"demo","status":"passed","provenance":"sandbox","reference":"Sandbox run 83"},
+  {"test":"release","rule":"available","revision":"demo","status":"passed","provenance":"fixture","reference":"Recorded response 6"},
+  {"test":"pickup","rule":"available","revision":"demo","status":"passed","provenance":"simulated","reference":"Courier simulation 7"},
+  {"test":"signature","rule":"receipt","revision":"demo","status":"skipped","provenance":"application","reference":"Delivery run 17"}
+]}

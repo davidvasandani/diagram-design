@@ -14,7 +14,8 @@ a file it has written:
 * export: write <name>.svg, .png or .pdf next to the HTML file. SVG needs
   nothing else; PNG and PDF need Playwright.
 
-Only .html and .htm files are read, and export writes only beside its source.
+By default only .html and .htm files are read and export writes beside its source.
+A repository checkout with DIAGRAM_JOURNEY_ROOT also offers read-only JSON journey tools.
 
     python3 <skill-dir>/scripts/mcp_server.py
 
@@ -206,6 +207,21 @@ def export(arguments: dict) -> list[dict]:
 
 
 HANDLERS = {"check": check, "render": render, "export": export}
+
+
+# Load only the adapter shipped with this checkout, never Python from the data root.
+if os.environ.get("DIAGRAM_JOURNEY_ROOT"):
+    package = SCRIPTS.parents[2] / "journeys"
+    if (package / "mcp.py").is_file():
+        spec = importlib.util.spec_from_file_location("diagram_design_journeys", package / "__init__.py")
+        assert spec and spec.loader
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        from diagram_design_journeys import mcp as journey_tools
+
+        TOOLS.extend(journey_tools.TOOLS)
+        HANDLERS.update({name: journey_tools.handler(name) for name in journey_tools.NAMES})
 
 
 def call_tool(params: object) -> dict:

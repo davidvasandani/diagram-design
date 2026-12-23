@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "results": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 8192,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "test": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "skipped"
+            ]
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "application",
+              "sandbox",
+              "fixture",
+              "simulated"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "rule",
+          "test",
+          "revision",
+          "status",
+          "provenance",
+          "reference"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "results"
+  ]
+}

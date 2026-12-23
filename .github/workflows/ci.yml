@@ -359,6 +359,11 @@ jobs:
         id: mcp_server
         run: python scripts/test-mcp-server.py
 
+      - name: Verify optional journey analysis
+        if: always()
+        id: journey_checks
+        run: python scripts/test-journeys.py
+
       - name: Verify reusable check action
         if: always()
         id: check_action
@@ -755,6 +760,11 @@ jobs:
         id: mcp_browser
         run: uv run --locked --project ci/python python scripts/test-mcp-server.py
 
+      - name: Verify offline journey rendering in Chromium
+        if: always() && matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
+        id: journey_browser
+        run: uv run --locked --project ci/python python scripts/test-journeys.py
+
       # Granovetter trace behaviour and label fit need a running page: the
       # controller is swept against an independent reach model and labels are
       # measured with the webfonts loaded. Self-test first, so a gate that
@@ -847,7 +857,9 @@ jobs:
           echo "| Packaged Issue Drafter | ${{ steps.report_issue.outcome == 'success' && '✅ Passed' || (steps.report_issue.outcome == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Standalone SVG Export | ${{ steps.export_svg.outcome == 'success' && '✅ Passed' || (steps.export_svg.outcome == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| MCP Server | ${{ steps.mcp_server.outcome == 'success' && '✅ Passed' || (steps.mcp_server.outcome == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Journey | ${{ steps.journey_checks.outcome == 'success' && '✅ Passed' || (steps.journey_checks.outcome == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| MCP Server Browser Tools | ${{ steps.mcp_browser.outcome == 'success' && '✅ Passed' || (steps.mcp_browser.outcome == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Journey Browser Tools | ${{ steps.journey_browser.outcome == 'success' && '✅ Passed' || (steps.journey_browser.outcome == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Check Action | ${{ steps.check_action.outcome == 'success' && '✅ Passed' || (steps.check_action.outcome == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Label Geometry | ${{ steps.geometry.outcome == 'success' && '✅ Passed' || (steps.geometry.outcome == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> "$GITHUB_STEP_SUMMARY"
           echo "| Label Geometry Checker | ${{ steps.geometry_tests.outcome == 'success' && '✅ Passed' || (steps.geometry_tests.outcome == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> "$GITHUB_STEP_SUMMARY"
