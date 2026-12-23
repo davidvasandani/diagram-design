@@ -1,0 +1,61 @@
+name: Journey review
+description: Compare declared behavior and consumer-supplied evidence without running application code.
+inputs:
+  definition:
+    required: true
+    description: Proposed JSON path
+  baseline:
+    description: Independently retrieved baseline JSON path
+    default: ''
+  approved-digest:
+    description: Trusted canonical digest from the review authority
+    default: ''
+  evidence:
+    description: JSON test results for this revision
+    default: ''
+  revision:
+    description: Revision tested by the caller
+    required: true
+  changed:
+    description: Newline-separated project paths for impact hints
+    default: ''
+  enforce:
+    description: Fail on failed checks, missing coverage or required review
+    default: 'false'
+outputs:
+  directory:
+    description: Temporary directory containing summary.json and review.html
+    value: ${{ steps.report.outputs.directory }}
+runs:
+  using: composite
+  steps:
+    - id: report
+      shell: bash
+      env:
+        MODULE: ${{ github.action_path }}
+        DEFINITION: ${{ inputs.definition }}
+        BASELINE: ${{ inputs.baseline }}
+        APPROVED: ${{ inputs.approved-digest }}
+        EVIDENCE: ${{ inputs.evidence }}
+        REVISION: ${{ inputs.revision }}
+        CHANGED: ${{ inputs.changed }}
+        ENFORCE: ${{ inputs.enforce }}
+      run: |
+        out=$(mktemp -d "$RUNNER_TEMP/journeys.XXXXXXXX")
+        echo "directory=$out" >> "$GITHUB_OUTPUT"
+        args=(verify "$DEFINITION" "--revision=$REVISION" "--output=$out")
+        if [[ -n "$BASELINE" ]]; then args+=("--baseline=$BASELINE" "--approved-digest=$APPROVED"); fi
+        if [[ -n "$EVIDENCE" ]]; then args+=("--evidence=$EVIDENCE"); fi
+        while IFS= read -r path; do
+          if [[ -n "$path" ]]; then args+=("--changed=$path"); fi
+        done <<< "$CHANGED"
+        case "$ENFORCE" in
+          true) args+=(--enforce) ;;
+          false) ;;
+          *) echo "::error::enforce must be true or false"; exit 2 ;;
+        esac
+        python3 -I "$MODULE/runner.py" "${args[@]}" > "$out/result.json" || {
+          rc=$?
+          if [[ "$rc" == 2 ]]; then echo "::error::Invalid journey input or output"; fi
+          exit "$rc"
+        }

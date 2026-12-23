@@ -1,0 +1,330 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "actors": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      }
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "statement": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "id",
+          "statement"
+        ]
+      }
+    },
+    "journeys": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          },
+          "entry": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "actor": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "\\S"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "permissions": {
+                  "type": "array",
+                  "minItems": 0,
+                  "maxItems": 256,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "actor",
+                "label",
+                "required",
+                "permissions"
+              ]
+            }
+          },
+          "transitions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "source": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "condition": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "\\S"
+                },
+                "rules": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                  }
+                },
+                "exception": {
+                  "type": "boolean"
+                },
+                "target": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "outcome": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "handoff": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "expected": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "\\S"
+                }
+              },
+              "required": [
+                "id",
+                "source",
+                "condition",
+                "rules",
+                "exception"
+              ]
+            }
+          },
+          "outcomes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "expected": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "\\S"
+                }
+              },
+              "required": [
+                "id",
+                "expected"
+              ]
+            }
+          },
+          "links": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "source": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "journey": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                },
+                "reason": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "pattern": "\\S"
+                }
+              },
+              "required": [
+                "id",
+                "source",
+                "journey",
+                "reason"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "entry",
+          "steps",
+          "transitions",
+          "outcomes"
+        ]
+      }
+    },
+    "tests": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 2048,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "journey": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "transition": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "id",
+          "journey",
+          "transition",
+          "location"
+        ]
+      }
+    },
+    "paths": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "prefix": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "\\S"
+          },
+          "journey": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          }
+        },
+        "required": [
+          "prefix",
+          "journey"
+        ]
+      }
+    },
+    "skin": {
+      "type": "string",
+      "enum": [
+        "paper",
+        "dark"
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "version",
+    "actors",
+    "rules",
+    "journeys",
+    "tests",
+    "paths"
+  ]
+}

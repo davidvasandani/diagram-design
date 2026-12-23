@@ -1,0 +1,221 @@
+{
+  "schemaVersion": 1,
+  "version": 1,
+  "skin": "paper",
+  "actors": [
+    {
+      "id": "reader",
+      "label": "Reader"
+    },
+    {
+      "id": "desk",
+      "label": "Librarian"
+    },
+    {
+      "id": "courier",
+      "label": "Courier"
+    }
+  ],
+  "rules": [
+    {
+      "id": "eligible",
+      "statement": "Only active members can reserve an item."
+    },
+    {
+      "id": "available",
+      "statement": "A librarian must confirm a copy is available before dispatch."
+    },
+    {
+      "id": "receipt",
+      "statement": "The reader signs for the parcel before the loan starts."
+    }
+  ],
+  "journeys": [
+    {
+      "id": "reserve",
+      "label": "Reserve a library book",
+      "entry": "request",
+      "steps": [
+        {
+          "id": "request",
+          "actor": "reader",
+          "label": "Request a copy",
+          "required": true,
+          "permissions": [
+            "reserve"
+          ]
+        },
+        {
+          "id": "check",
+          "actor": "desk",
+          "label": "Confirm availability and approve the request",
+          "required": true,
+          "permissions": [
+            "release"
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "id": "active",
+          "source": "request",
+          "target": "check",
+          "condition": "Membership is active",
+          "rules": [
+            "eligible"
+          ],
+          "exception": false,
+          "expected": "Reserve a place in the desk queue."
+        },
+        {
+          "id": "expired",
+          "source": "request",
+          "outcome": "denied",
+          "condition": "Membership has expired",
+          "rules": [
+            "eligible"
+          ],
+          "exception": true
+        },
+        {
+          "id": "send",
+          "source": "check",
+          "outcome": "ready",
+          "handoff": "deliver",
+          "condition": "Librarian releases a copy",
+          "rules": [
+            "available"
+          ],
+          "exception": false
+        },
+        {
+          "id": "wait",
+          "source": "check",
+          "outcome": "queued",
+          "condition": "All copies are on loan",
+          "rules": [
+            "available"
+          ],
+          "exception": true
+        }
+      ],
+      "outcomes": [
+        {
+          "id": "denied",
+          "expected": "Ask the reader to renew."
+        },
+        {
+          "id": "ready",
+          "expected": "Hand the parcel to a courier."
+        },
+        {
+          "id": "queued",
+          "expected": "Add the reader to the waiting list."
+        }
+      ],
+      "links": [
+        {
+          "id": "renew-card",
+          "source": "request",
+          "journey": "deliver",
+          "reason": "The courier needs a current membership record."
+        }
+      ]
+    },
+    {
+      "id": "deliver",
+      "label": "Deliver the parcel",
+      "entry": "carry",
+      "steps": [
+        {
+          "id": "carry",
+          "actor": "courier",
+          "label": "Collect the reserved parcel",
+          "required": true,
+          "permissions": [
+            "collect"
+          ]
+        },
+        {
+          "id": "receive",
+          "actor": "reader",
+          "label": "Sign for delivery",
+          "required": true,
+          "permissions": [
+            "receive"
+          ]
+        }
+      ],
+      "transitions": [
+        {
+          "id": "collect",
+          "source": "carry",
+          "target": "receive",
+          "condition": "Copy was released",
+          "rules": [
+            "available"
+          ],
+          "exception": false
+        },
+        {
+          "id": "sign",
+          "source": "receive",
+          "outcome": "loan",
+          "condition": "Receipt signed",
+          "rules": [
+            "receipt"
+          ],
+          "exception": false
+        }
+      ],
+      "outcomes": [
+        {
+          "id": "loan",
+          "expected": "Start the loan period."
+        }
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "id": "member",
+      "journey": "reserve",
+      "transition": "active",
+      "location": "membership.test"
+    },
+    {
+      "id": "renew",
+      "journey": "reserve",
+      "transition": "expired",
+      "location": "renewal.test"
+    },
+    {
+      "id": "release",
+      "journey": "reserve",
+      "transition": "send",
+      "location": "release.test"
+    },
+    {
+      "id": "pickup",
+      "journey": "deliver",
+      "transition": "collect",
+      "location": "delivery.test"
+    },
+    {
+      "id": "signature",
+      "journey": "deliver",
+      "transition": "sign",
+      "location": "signature.test"
+    }
+  ],
+  "paths": [
+    {
+      "prefix": "lib/reservations/",
+      "journey": "reserve"
+    },
+    {
+      "prefix": "lib/delivery/",
+      "journey": "deliver"
+    }
+  ]
+}
